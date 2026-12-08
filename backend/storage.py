@@ -2,6 +2,8 @@
 
 import json
 import os
+import tempfile
+import uuid
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 from pathlib import Path
@@ -15,6 +17,8 @@ def ensure_data_dir():
 
 def get_conversation_path(conversation_id: str) -> str:
     """Get the file path for a conversation."""
+    if str(uuid.UUID(conversation_id)) != conversation_id:
+        raise ValueError("Invalid conversation ID")
     return os.path.join(DATA_DIR, f"{conversation_id}.json")
 
 
@@ -39,8 +43,7 @@ def create_conversation(conversation_id: str) -> Dict[str, Any]:
 
     # Save to file
     path = get_conversation_path(conversation_id)
-    with open(path, 'w') as f:
-        json.dump(conversation, f, indent=2)
+    save_conversation(conversation)
 
     return conversation
 
@@ -74,8 +77,15 @@ def save_conversation(conversation: Dict[str, Any]):
     ensure_data_dir()
 
     path = get_conversation_path(conversation['id'])
-    with open(path, 'w') as f:
-        json.dump(conversation, f, indent=2)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=DATA_DIR, suffix=".tmp", delete=False, encoding="utf-8") as handle:
+            temporary_path = handle.name
+            json.dump(conversation, handle, indent=2, ensure_ascii=False)
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            os.unlink(temporary_path)
 
 
 def list_conversations() -> List[Dict[str, Any]]:
@@ -131,7 +141,8 @@ def add_assistant_message(
     conversation_id: str,
     stage1: List[Dict[str, Any]],
     stage2: List[Dict[str, Any]],
-    stage3: Dict[str, Any]
+    stage3: Dict[str, Any],
+    metadata: Optional[Dict[str, Any]] = None
 ):
     """
     Add an assistant message with all 3 stages to a conversation.
@@ -150,6 +161,7 @@ def add_assistant_message(
         "role": "assistant",
         "stage1": stage1,
         "stage2": stage2,
+        "metadata": metadata or {},
         "stage3": stage3
     })
 

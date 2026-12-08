@@ -1,115 +1,146 @@
-/**
- * API client for the LLM Council backend.
- */
+const API_BASE = import.meta.env?.VITE_API_BASE_URL || "http://localhost:8001";
 
-const API_BASE = 'http://localhost:8001';
+async function request(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...options.headers },
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(
+      typeof error.detail === "string"
+        ? error.detail
+        : `Request failed (${response.status}). Please try again.`,
+    );
+  }
+  return response.json();
+}
 
 export const api = {
-  /**
-   * List all conversations.
-   */
-  async listConversations() {
-    const response = await fetch(`${API_BASE}/api/conversations`);
-    if (!response.ok) {
-      throw new Error('Failed to list conversations');
-    }
-    return response.json();
-  },
-
-  /**
-   * Create a new conversation.
-   */
-  async createConversation() {
-    const response = await fetch(`${API_BASE}/api/conversations`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
+  lockEvidencePlan: (id, forecastId, plan) => request(`/api/conversations/${id}/forecasts/${forecastId}/evidence-plan`, { method: "POST", body: JSON.stringify(plan) }),
+  observeEvidence: (id, forecastId, observation) => request(`/api/conversations/${id}/forecasts/${forecastId}/evidence-observation`, { method: "POST", body: JSON.stringify(observation) }),
+  backtest: (configurations = null) => request("/api/forecasts/backtest", { method: "POST", body: JSON.stringify({ configurations }) }),
+  listForecasts: () => request('/api/forecasts'),
+  createForecast: (id, record) => request(`/api/conversations/${id}/forecasts`, { method: 'POST', body: JSON.stringify(record) }),
+  forecastCouncil: (id, forecastId, options) => request(`/api/conversations/${id}/forecasts/${forecastId}/council`, { method: 'POST', body: JSON.stringify(options) }),
+  resolveForecast: (id, forecastId, record) => request(`/api/conversations/${id}/forecasts/${forecastId}/resolve`, { method: 'POST', body: JSON.stringify(record) }),
+  outcomeLessons: (id, commitmentId) => request(`/api/conversations/${id}/commitments/${commitmentId}/lessons`),
+  learnFromOutcome: (id, commitmentId, record) => request(`/api/conversations/${id}/commitments/${commitmentId}/lessons`, { method: "POST", body: JSON.stringify(record) }),
+  listCommitments: () => request("/api/commitments"),
+  createCommitment: (id, record) => request(`/api/conversations/${id}/commitments`, { method: "POST", body: JSON.stringify(record) }),
+  reviewCommitment: (id, commitmentId, review) => request(`/api/conversations/${id}/commitments/${commitmentId}/reviews`, { method: "POST", body: JSON.stringify(review) }),
+  robustness: (id, index) => request(`/api/conversations/${id}/answers/${index}/robustness`),
+  saveAlignment: (id, record) => request(`/api/conversations/${id}/alignment`, {
+    method: "PUT", body: JSON.stringify(record),
+  }),
+  listMemories: () => request("/api/memories"),
+  createMemory: (record) =>
+    request("/api/memories", { method: "POST", body: JSON.stringify(record) }),
+  deleteMemory: (id) => request(`/api/memories/${id}`, { method: "DELETE" }),
+  changeMemory: (conversationId, id, remove) =>
+    request(`/api/conversations/${conversationId}/memories/${id}`, {
+      method: remove ? "DELETE" : "POST",
+    }),
+  config: () => request("/api/config"),
+  listConversations: () => request("/api/conversations"),
+  createConversation: () =>
+    request("/api/conversations", { method: "POST", body: "{}" }),
+  getConversation: (id) => request(`/api/conversations/${id}`),
+  forkConversation: (id, sourceIndex, title) =>
+    request(`/api/conversations/${id}/fork`, {
+      method: "POST",
+      body: JSON.stringify({ source_index: sourceIndex, title }),
+    }),
+  startInterview: (id, options) =>
+    request(`/api/conversations/${id}/interview`, {
+      method: "POST", body: JSON.stringify(options),
+    }),
+  saveInterview: (id, interviewId, answers) =>
+    request(`/api/conversations/${id}/interview/${interviewId}`, {
+      method: "PATCH", body: JSON.stringify({ answers }),
+    }),
+  listPaths: (id) => request(`/api/conversations/${id}/paths`),
+  renameConversation: (id, title) =>
+    request(`/api/conversations/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    }),
+  deleteConversation: (id) =>
+    request(`/api/conversations/${id}`, { method: "DELETE" }),
+  addSource: (id, source) =>
+    request(`/api/conversations/${id}/sources`, {
+      method: "POST",
+      body: JSON.stringify(source),
+    }),
+  removeSource: (id, sourceId) =>
+    request(`/api/conversations/${id}/sources/${sourceId}`, {
+      method: "DELETE",
+    }),
+  createExperiment: (id, experiment) =>
+    request(`/api/conversations/${id}/experiments`, {
+      method: "POST",
+      body: JSON.stringify(experiment),
+    }),
+  recordOutcome: (id, experimentId, outcome) =>
+    request(`/api/conversations/${id}/experiments/${experimentId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ outcome }),
+    }),
+  async sendMessageStream(id, content, onEvent, options = {}) {
+    const response = await fetch(
+      `${API_BASE}/api/conversations/${id}/message/stream`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content,
+          revise_of: options.reviseOf,
+          challenge_of: options.challengeOf,
+          experiment_id: options.experimentId,
+          decision: options.decision,
+          path_ids: options.pathIds,
+          interview_id: options.interviewId,
+          models: options.models,
+          chairman: options.chairman,
+          expert_settings: options.expertSettings,
+        }),
+        signal: options.signal,
       },
-      body: JSON.stringify({}),
-    });
-    if (!response.ok) {
-      throw new Error('Failed to create conversation');
-    }
-    return response.json();
-  },
-
-  /**
-   * Get a specific conversation.
-   */
-  async getConversation(conversationId) {
-    const response = await fetch(
-      `${API_BASE}/api/conversations/${conversationId}`
     );
     if (!response.ok) {
-      throw new Error('Failed to get conversation');
+      const error = await response.json().catch(() => ({}));
+      throw new Error(
+        typeof error.detail === "string"
+          ? error.detail
+          : "Failed to start council. Please try again.",
+      );
     }
-    return response.json();
-  },
-
-  /**
-   * Send a message in a conversation.
-   */
-  async sendMessage(conversationId, content) {
-    const response = await fetch(
-      `${API_BASE}/api/conversations/${conversationId}/message`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ content }),
-      }
-    );
-    if (!response.ok) {
-      throw new Error('Failed to send message');
-    }
-    return response.json();
-  },
-
-  /**
-   * Send a message and receive streaming updates.
-   * @param {string} conversationId - The conversation ID
-   * @param {string} content - The message content
-   * @param {function} onEvent - Callback function for each event: (eventType, data) => void
-   * @returns {Promise<void>}
-   */
-  async sendMessageStream(conversationId, content, onEvent) {
-    const response = await fetch(
-      `${API_BASE}/api/conversations/${conversationId}/message/stream`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ content }),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error('Failed to send message');
-    }
-
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value);
-      const lines = chunk.split('\n');
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6);
-          try {
-            const event = JSON.parse(data);
-            onEvent(event.type, event);
-          } catch (e) {
-            console.error('Failed to parse SSE event:', e);
-          }
+    let buffer = "";
+    let complete = false;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const event = JSON.parse(line.slice(6));
+          if (event.type === "error") throw new Error(event.message);
+          if (event.type === "complete") complete = true;
+          onEvent(event.type, event);
         }
+        if (done) break;
       }
+      if (!complete)
+        throw new Error(
+          "Connection closed before the council finished. Please try again.",
+        );
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
   },
 };

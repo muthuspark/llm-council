@@ -1,11 +1,13 @@
 """3-stage LLM Council orchestration."""
 
+import asyncio
 from typing import List, Dict, Any, Tuple
-from .openrouter import query_models_parallel, query_model
+from .evidence import evidence_reminder
+from .providers import query_models_parallel, query_model
 from .config import COUNCIL_MODELS, CHAIRMAN_MODEL
 
 
-async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
+async def stage1_collect_responses(user_query: str, models=None, history=None, on_result=None, expert_settings=None) -> List[Dict[str, Any]]:
     """
     Stage 1: Collect individual responses from all council models.
 
@@ -15,10 +17,20 @@ async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
     Returns:
         List of dicts with 'model' and 'response' keys
     """
-    messages = [{"role": "user", "content": user_query}]
+    messages = [*(history or []), {"role": "user", "content": user_query + evidence_reminder(user_query, "answer")}]
 
     # Query all models in parallel
-    responses = await query_models_parallel(COUNCIL_MODELS, messages)
+    if on_result:
+        async def collect(model):
+            try:
+                response = await query_model(model, messages, overrides=expert_settings)
+            except ValueError:
+                response = None
+            on_result(model, response)
+            return model, response
+        responses = dict(await asyncio.gather(*(collect(model) for model in (models or COUNCIL_MODELS))))
+    else:
+        responses = await query_models_parallel(models or COUNCIL_MODELS, messages, overrides=expert_settings)
 
     # Format results
     stage1_results = []
@@ -26,7 +38,9 @@ async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
         if response is not None:  # Only include successful responses
             stage1_results.append({
                 "model": model,
-                "response": response.get('content', '')
+                "response": response.get('content', ''),
+                "expert": response.get("expert"),
+                "usage": response.get("usage")
             })
 
     return stage1_results
@@ -34,7 +48,10 @@ async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
 
 async def stage2_collect_rankings(
     user_query: str,
-    stage1_results: List[Dict[str, Any]]
+    stage1_results: List[Dict[str, Any]],
+    models=None,
+    expert_settings=None,
+    on_result=None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
     """
     Stage 2: Each model ranks the anonymized responses.
@@ -92,22 +109,36 @@ FINAL RANKING:
 
 Now provide your evaluation and ranking:"""
 
-    messages = [{"role": "user", "content": ranking_prompt}]
+    messages = [{"role": "user", "content": ranking_prompt + evidence_reminder(user_query, "review")}]
 
     # Get rankings from all council models in parallel
-    responses = await query_models_parallel(COUNCIL_MODELS, messages)
-
-    # Format results
-    stage2_results = []
-    for model, response in responses.items():
+    def format_review(model, response):
         if response is not None:
             full_text = response.get('content', '')
-            parsed = parse_ranking_from_text(full_text)
-            stage2_results.append({
+            return {
                 "model": model,
                 "ranking": full_text,
-                "parsed_ranking": parsed
-            })
+                "expert": response.get("expert"),
+                "parsed_ranking": parse_ranking_from_text(full_text)
+            }
+        return None
+
+    if on_result:
+        async def collect(model):
+            try:
+                response = await query_model(model, messages, overrides=expert_settings)
+            except ValueError:
+                response = None
+            review = format_review(model, response)
+            if review:
+                on_result(review)
+            return review
+        stage2_results = [review for review in await asyncio.gather(
+            *(collect(model) for model in (models or COUNCIL_MODELS))) if review]
+    else:
+        responses = await query_models_parallel(models or COUNCIL_MODELS, messages, overrides=expert_settings)
+        stage2_results = [review for model, response in responses.items()
+                          if (review := format_review(model, response)) is not None]
 
     return stage2_results, label_to_model
 
@@ -115,7 +146,9 @@ Now provide your evaluation and ranking:"""
 async def stage3_synthesize_final(
     user_query: str,
     stage1_results: List[Dict[str, Any]],
-    stage2_results: List[Dict[str, Any]]
+    stage2_results: List[Dict[str, Any]],
+    chairman=None,
+    expert_settings=None
 ) -> Dict[str, Any]:
     """
     Stage 3: Chairman synthesizes final response.
@@ -128,6 +161,8 @@ async def stage3_synthesize_final(
     Returns:
         Dict with 'model' and 'response' keys
     """
+    chairman = chairman or CHAIRMAN_MODEL
+
     # Build comprehensive context for chairman
     stage1_text = "\n\n".join([
         f"Model: {result['model']}\nResponse: {result['response']}"
@@ -156,21 +191,23 @@ Your task as Chairman is to synthesize all of this information into a single, co
 
 Provide a clear, well-reasoned final answer that represents the council's collective wisdom:"""
 
-    messages = [{"role": "user", "content": chairman_prompt}]
+    messages = [{"role": "user", "content": chairman_prompt + evidence_reminder(user_query, "synthesis")}]
 
     # Query the chairman model
-    response = await query_model(CHAIRMAN_MODEL, messages)
+    response = await query_model(chairman, messages, overrides=expert_settings)
 
     if response is None:
         # Fallback if chairman fails
         return {
-            "model": CHAIRMAN_MODEL,
+            "model": chairman,
             "response": "Error: Unable to generate final synthesis."
         }
 
     return {
-        "model": CHAIRMAN_MODEL,
-        "response": response.get('content', '')
+        "model": chairman,
+        "response": response.get('content', ''),
+        "expert": response.get("expert"),
+        "usage": response.get("usage")
     }
 
 
@@ -203,9 +240,7 @@ def parse_ranking_from_text(ranking_text: str) -> List[str]:
             matches = re.findall(r'Response [A-Z]', ranking_section)
             return matches
 
-    # Fallback: try to find any "Response X" patterns in order
-    matches = re.findall(r'Response [A-Z]', ranking_text)
-    return matches
+    return []
 
 
 def calculate_aggregate_rankings(
@@ -233,6 +268,7 @@ def calculate_aggregate_rankings(
         # Parse the ranking from the structured format
         parsed_ranking = parse_ranking_from_text(ranking_text)
 
+        parsed_ranking = list(dict.fromkeys(label for label in parsed_ranking if label in label_to_model))
         for position, label in enumerate(parsed_ranking, start=1):
             if label in label_to_model:
                 model_name = label_to_model[label]
@@ -256,41 +292,9 @@ def calculate_aggregate_rankings(
 
 
 async def generate_conversation_title(user_query: str) -> str:
-    """
-    Generate a short title for a conversation based on the first user message.
-
-    Args:
-        user_query: The first user message
-
-    Returns:
-        A short title (3-5 words)
-    """
-    title_prompt = f"""Generate a very short title (3-5 words maximum) that summarizes the following question.
-The title should be concise and descriptive. Do not use quotes or punctuation in the title.
-
-Question: {user_query}
-
-Title:"""
-
-    messages = [{"role": "user", "content": title_prompt}]
-
-    # Use gemini-2.5-flash for title generation (fast and cheap)
-    response = await query_model("google/gemini-2.5-flash", messages, timeout=30.0)
-
-    if response is None:
-        # Fallback to a generic title
-        return "New Conversation"
-
-    title = response.get('content', 'New Conversation').strip()
-
-    # Clean up the title - remove quotes, limit length
-    title = title.strip('"\'')
-
-    # Truncate if too long
-    if len(title) > 50:
-        title = title[:47] + "..."
-
-    return title
+    """Create a title without any inference request or additional compute."""
+    title = " ".join(user_query.split()[:8]).strip('"\'')
+    return (title[:47] + "...") if len(title) > 50 else (title or "New Conversation")
 
 
 async def run_full_council(user_query: str) -> Tuple[List, List, Dict, Dict]:
@@ -310,7 +314,7 @@ async def run_full_council(user_query: str) -> Tuple[List, List, Dict, Dict]:
     if not stage1_results:
         return [], [], {
             "model": "error",
-            "response": "All models failed to respond. Please try again."
+            "response": "All local experts failed. Check Ollama, installed models, available memory, and backend logs."
         }, {}
 
     # Stage 2: Collect rankings

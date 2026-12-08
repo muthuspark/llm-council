@@ -1,31 +1,27 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
 
-# LLM Council - Start script
+uv sync
+uv run python -c 'from backend.config import validate_configuration; validate_configuration()'
+if [[ ! -d frontend/node_modules ]]; then
+  (cd frontend && npm ci)
+fi
 
-echo "Starting LLM Council..."
-echo ""
+FRONTEND_PORT="${FRONTEND_PORT:-5173}"
+BACKEND_PID=""
+FRONTEND_PID=""
+cleanup() {
+  [[ -z "$BACKEND_PID" ]] || kill "$BACKEND_PID" 2>/dev/null || true
+  [[ -z "$FRONTEND_PID" ]] || kill "$FRONTEND_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-# Start backend
-echo "Starting backend on http://localhost:8001..."
 uv run python -m backend.main &
 BACKEND_PID=$!
-
-# Wait a bit for backend to start
-sleep 2
-
-# Start frontend
-echo "Starting frontend on http://localhost:5173..."
-cd frontend
-npm run dev &
+(cd frontend && exec npm run dev -- --host 127.0.0.1 --port "$FRONTEND_PORT" --strictPort) &
 FRONTEND_PID=$!
-
-echo ""
-echo "✓ LLM Council is running!"
-echo "  Backend:  http://localhost:8001"
-echo "  Frontend: http://localhost:5173"
-echo ""
-echo "Press Ctrl+C to stop both servers"
-
-# Wait for Ctrl+C
-trap "kill $BACKEND_PID $FRONTEND_PID 2>/dev/null; exit" SIGINT SIGTERM
-wait
+echo "LLM Council: http://localhost:$FRONTEND_PORT (backend: http://localhost:8001)"
+wait -n "$BACKEND_PID" "$FRONTEND_PID"
