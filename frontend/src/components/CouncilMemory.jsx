@@ -1,3 +1,5 @@
+import { Region } from "./Region";
+import { readStoredItem, writeStoredItem, removeStoredItem } from "../storage";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -70,7 +72,7 @@ export function SaveLesson({ conversationId, sourceIndex, busy, onSaved }) {
   const [draft, setDraft] = useState(() => {
     try {
       return (
-        JSON.parse(localStorage.getItem(key)) || {
+        JSON.parse(readStoredItem(key)) || {
           title: "",
           applies_when: "",
           lesson: "",
@@ -91,7 +93,7 @@ export function SaveLesson({ conversationId, sourceIndex, busy, onSaved }) {
     const next = { ...draft, [field]: value };
     setDraft(next);
     setSaved(false);
-    localStorage.setItem(key, JSON.stringify(next));
+    writeStoredItem(key, JSON.stringify(next));
   }
   async function save(event) {
     event.preventDefault();
@@ -104,7 +106,7 @@ export function SaveLesson({ conversationId, sourceIndex, busy, onSaved }) {
         conversation_id: conversationId,
         source_index: sourceIndex,
       });
-      localStorage.removeItem(key);
+      removeStoredItem(key);
       setDraft({ title: "", applies_when: "", lesson: "" });
       setSaved(true);
       setOpen(false);
@@ -116,7 +118,7 @@ export function SaveLesson({ conversationId, sourceIndex, busy, onSaved }) {
     }
   }
   return (
-    <section className="save-lesson" aria-label="Save a council lesson">
+    <Region className="save-lesson" label="Save a council lesson">
       <button
         className="quiet-button"
         disabled={busy || saving}
@@ -191,7 +193,7 @@ export function SaveLesson({ conversationId, sourceIndex, busy, onSaved }) {
           </button>
         </form>
       )}
-    </section>
+    </Region>
   );
 }
 

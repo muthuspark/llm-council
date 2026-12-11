@@ -1,10 +1,11 @@
+import { readStoredItem, writeStoredItem, removeStoredItem } from "../storage";
 import { useState } from "react";
 
 export default function EvidenceBrief({ conversation, busy, onAdd, onRemove }) {
   const key = `council.evidence.draft.${conversation?.id || "new"}`;
   const [draft, setDraft] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem(key)) || { title: "", text: "" };
+      return JSON.parse(readStoredItem(key)) || { title: "", text: "" };
     } catch {
       return { title: "", text: "" };
     }
@@ -18,7 +19,7 @@ export default function EvidenceBrief({ conversation, busy, onAdd, onRemove }) {
   const used = sources.reduce((sum, s) => sum + s.text.length, 0);
   function change(next) {
     setDraft(next);
-    localStorage.setItem(key, JSON.stringify(next));
+    writeStoredItem(key, JSON.stringify(next));
   }
   async function add(event) {
     event.preventDefault();
@@ -27,7 +28,7 @@ export default function EvidenceBrief({ conversation, busy, onAdd, onRemove }) {
     setError("");
     try {
       await onAdd(draft);
-      localStorage.removeItem(key);
+      removeStoredItem(key);
       setDraft({ title: "", text: "" });
     } catch (err) {
       setError(err.message);

@@ -13,7 +13,7 @@ export default function DecisionBrief({ value, onChange, busy }) {
     });
   return (
     <fieldset className="decision-brief" disabled={busy}>
-      <legend>Set up a decision</legend>
+      <legend><h2>Set up a decision</h2></legend>
       <p>
         Compare real alternatives, including doing nothing. Name criteria so a
         higher score always means a better outcome. Describe good performance

@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import process from "node:process";
 import { spawn } from "node:child_process";
@@ -19,9 +20,10 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 async function openLab(page) {
-  await page.getByRole("button", { name: "Forecast ledger", exact: true }).click();
+  await openOptions(page);
+  await page.getByRole("button", { name: /^Forecast ledger(?:, .+)?$/ }).click();
   await page.getByRole("button", { name: "Backtest a council lineup", exact: true }).click();
-  return page.getByRole("region", { name: "Council Backtest Lab", exact: true });
+  return page.getByRole("region", { name: /^Council Backtest Lab(?:, .+)?$/ });
 }
 
 test("full question to forecast to resolved outcome to lineup replay", async ({ page }) => {
@@ -31,7 +33,7 @@ test("full question to forecast to resolved outcome to lineup replay", async ({ 
   page.on("response", r => { if (r.status() >= 400) failures.push(`${r.status()} ${r.url()}`); });
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Should we run a five-user pilot?");
   await page.getByRole("button", { name: "Send question to council", exact: true }).click();
-  const panel = page.getByRole("region", { name: "Prospective forecasts", exact: true }).first();
+  const panel = page.getByRole("region", { name: /^Prospective forecasts(?:, .+)?$/ }).first();
   await panel.getByRole("button", { name: "Lock a prediction", exact: true }).click();
   await panel.getByLabel("What future event are you predicting?", { exact: true }).fill("Pilot completes");
   await panel.getByLabel("Exactly what would count as happened?", { exact: true }).fill("Four out of five finish unaided.");
@@ -76,12 +78,12 @@ test("configuration drift, matched cohorts, contributions, export, offline and r
   await analyst.getByRole("checkbox").check();
   await lab.getByRole("button", { name: "Replay selected lineup", exact: true }).click();
   await expect(lab.getByText(/2 matched resolved events/)).toBeVisible();
-  const scores = lab.getByRole("region", { name: "Matched lineup scores", exact: true });
+  const scores = lab.getByRole("region", { name: /^Matched lineup scores(?:, .+)?$/ });
   await expect(scores.getByRole("row", { name: "Your locked prediction 0.160" })).toBeVisible();
   await expect(scores.getByRole("row", { name: "Full identifiable expert pool 0.250" })).toBeVisible();
   await expect(scores.getByRole("row", { name: "Selected lineup 0.040" })).toBeVisible();
   await lab.getByText("Did adding each expert help the full pool?", { exact: true }).click();
-  await expect(lab.getByRole("region", { name: "Expert contribution scores", exact: true })).toContainText("+0.390");
+  await expect(lab.getByRole("region", { name: /^Expert contribution scores(?:, .+)?$/ })).toContainText("+0.390");
   await lab.getByText(/Why forecasts were excluded/).click();
   await expect(lab.getByText("Event changed: Selected lineup incomplete", { exact: true })).toBeVisible();
   await lab.getByText(/Audit matched events/).click();

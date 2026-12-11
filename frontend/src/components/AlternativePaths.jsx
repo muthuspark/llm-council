@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import { GitBranch } from "lucide-react";
 import { api } from "../api";
@@ -130,24 +131,7 @@ export default function AlternativePaths({
     }
   }
   return (
-    <section className="alternative-paths" aria-label="Alternative paths">
-      {conversation.fork && (
-        <div className="path-origin">
-          <GitBranch size={16} />
-          <span>
-            Branched from {conversation.fork.title}, answer{" "}
-            {Math.floor(conversation.fork.source_index / 2) + 1}. Explore a
-            different assumption below.
-          </span>
-          <button
-            className="quiet-button"
-            disabled={busy}
-            onClick={() => onSelect(conversation.fork.conversation_id)}
-          >
-            Return to origin
-          </button>
-        </div>
-      )}
+    <Region className="alternative-paths" label="Alternative paths">
       <details
         onToggle={(e) => {
           if (e.currentTarget.open && !paths.length && !loading) refresh();
@@ -249,6 +233,26 @@ export default function AlternativePaths({
         )}
         {error && <p role="alert">{error}</p>}
       </details>
-    </section>
+    </Region>
   );
+}
+
+export function PathOrigin({ conversation, busy, onSelect }) {
+  return (conversation.fork && (
+        <div className="path-origin">
+          <GitBranch size={16} />
+          <span>
+            Branched from {conversation.fork.title}, answer{" "}
+            {Math.floor(conversation.fork.source_index / 2) + 1}. Explore a
+            different assumption below.
+          </span>
+          <button
+            className="quiet-button"
+            disabled={busy}
+            onClick={() => onSelect(conversation.fork.conversation_id)}
+          >
+            Return to origin
+          </button>
+        </div>
+      ));
 }

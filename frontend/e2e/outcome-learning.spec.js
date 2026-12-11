@@ -27,7 +27,7 @@ const content = {
 async function reviewedDecision(page, close = true) {
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Should we roll out the new workflow?");
   await page.getByRole("button", { name: "Send question to council" }).click();
-  const c = page.getByRole("region", { name: "Decision commitments", exact: true }).first();
+  const c = page.getByRole("region", { name: /^Decision commitments(?:, .+)?$/ }).first();
   await c.getByRole("button", { name: "Commit to a decision", exact: true }).click();
   for (const [label, text] of Object.entries({ "What have you decided?": "Pilot with five users", "Why this choice, despite the trade-offs?": "Keep the rollout reversible", "Who owns the next action?": "Sam", "What is the next concrete action?": "Run a one-week pilot", "What observable condition would make you reconsider?": "Two users need assistance" })) await c.getByLabel(label, { exact: true }).fill(text);
   await c.getByLabel("First review date (UTC)", { exact: true }).fill("2000-01-01");
@@ -93,7 +93,7 @@ test("review to learning to independent future council, provenance, reload, them
   await library.getByRole("button", { name: `Use lesson: ${content["Lesson name"]}`, exact: true }).click();
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Should we launch a different onboarding workflow?");
   await page.getByRole("button", { name: "Send question to council" }).click();
-  await expect(page.getByRole("region", { name: "Decision commitments", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Decision commitments(?:, .+)?$/ })).toBeVisible();
   const prompts = await (await fetch(`${base}/qa/prompts`)).json();
   const learned = prompts.filter(p => JSON.stringify(p.messages).includes('reported_experience'));
   expect(learned.length).toBeGreaterThanOrEqual(7);
@@ -150,7 +150,7 @@ test("two-tab review conflict preserves draft and learning stays scoped to the c
   expect(appended.status).toBe(201);
   await panel.getByRole("button", { name: "Save outcome lesson", exact: true }).click();
   await expect(panel.getByRole("alert")).toContainText("Another tab saved a review");
-  const c = page.getByRole("region", { name: "Decision commitments", exact: true }).first();
+  const c = page.getByRole("region", { name: /^Decision commitments(?:, .+)?$/ }).first();
   await c.getByRole("button", { name: "Reload saved decisions", exact: true }).click();
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(panel.getByLabel("What did you expect to happen?", { exact: true })).toHaveValue(content["What did you expect to happen?"]);

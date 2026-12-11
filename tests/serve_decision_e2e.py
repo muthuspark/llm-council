@@ -8,6 +8,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from backend import main, storage, council, decision_lab, reality_check, forecasts
 
+# These historical-workflow fixtures deliberately retain archived role IDs.
+# The public-figure default and migration are covered by personalities.spec.js.
+main.AVAILABLE_EXPERTS = ['analyst', 'skeptic', 'inventor', 'pragmatist', 'moderator']
+main.COUNCIL_MODELS = ['analyst', 'skeptic', 'inventor', 'pragmatist']
+main.CHAIRMAN_MODEL = 'moderator'
+
 folder = tempfile.TemporaryDirectory(prefix='council-decision-qa-')
 storage.DATA_DIR = folder.name
 state = {'mode': 'normal', 'slow': False, 'offline': False}
@@ -54,7 +60,7 @@ async def query(model, messages, **kwargs):
                 score = None
             data[key] = {'score': score, 'reason': 'The current tool saves money [S1:L1].' if key == 'o1_c1' else f'{model.title()} sees a trade-off here; verify this assumption.'}
         content = json.dumps(data)
-    elif 'Chairman of an LLM' in messages[-1]['content']:
+    elif 'INDEPENDENT PERSPECTIVES (anonymous' in messages[-1]['content']:
         if state['mode'] == 'moderator':
             return None
         content = '## Decision trade-offs\nKeep the current tool if affordability dominates. Building offers flexibility. Test the workflow before investing.'

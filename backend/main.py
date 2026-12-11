@@ -27,6 +27,7 @@ from .evidence import ground_question, audit_citations
 from .stress_test import collect_objections, collect_replies, revise_recommendation
 from .reality_check import evidence_question, synthesize_evidence
 from .decision_lab import DecisionBrief, collect_assessments, brief_text, synthesize_decision
+from .personalities import AVAILABLE_EXPERTS
 from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, EXPERTS, OLLAMA_BASE_URL, OLLAMA_CONCURRENCY, resolve_model, validate_configuration
 from .providers import list_local_models, validate_experts
 from .council import generate_conversation_title, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings
@@ -359,7 +360,7 @@ async def forecast_council(conversation_id: str, forecast_id: str, request: Fore
     try:
         if len(set(request.models)) != len(request.models) or any(k not in EXPERTS for k in overrides):
             raise ValueError('Choose distinct known experts and valid settings.')
-        for model in request.models:
+        for model in set(request.models) | set(overrides):
             resolve_model(model, overrides)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
@@ -637,8 +638,8 @@ async def get_config():
     except ValueError as exc:
         installed, error = [], str(exc)
     return {
-        "models": list(EXPERTS), "council": COUNCIL_MODELS, "chairman": CHAIRMAN_MODEL,
-        "experts": [resolve_model(expert_id) for expert_id in EXPERTS],
+        "models": AVAILABLE_EXPERTS, "council": COUNCIL_MODELS, "chairman": CHAIRMAN_MODEL,
+        "experts": [resolve_model(expert_id) for expert_id in AVAILABLE_EXPERTS],
         "local_models": installed,
         "ollama": {"url": OLLAMA_BASE_URL, "ready": bool(installed), "error": error,
                    "concurrency": OLLAMA_CONCURRENCY, "local_only": True},
@@ -800,7 +801,7 @@ async def prepare_run(conversation_id, request):
         overrides = {key: value.model_dump(exclude_none=True) for key, value in request.expert_settings.items()}
         if any(key not in EXPERTS for key in overrides):
             raise ValueError("Settings contain an unknown expert.")
-        for model in [*models, chairman]:
+        for model in set([*models, chairman]) | set(overrides):
             resolve_model(model, overrides)
         await validate_experts([*models, chairman], overrides)
     except ValueError as exc:

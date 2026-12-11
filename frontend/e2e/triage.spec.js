@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 async function comparison(page, minimum = false) {
+  await openOptions(page);
   await page
     .getByRole("button", { name: "Compare options", exact: true })
     .click();
@@ -60,7 +62,7 @@ async function comparison(page, minimum = false) {
     );
   await page.getByRole("button", { name: "Send question to council" }).click();
   const triage = page
-    .getByRole("region", { name: "Evidence Triage", exact: true })
+    .getByRole("region", { name: /^Evidence Triage(?:, .+)?$/ })
     .first();
   await triage
     .getByRole("button", {
@@ -90,7 +92,7 @@ test("complete evidence loop: shared-error discovery, combined hypotheses, saved
   });
   const triage = await comparison(page);
   const lab = page
-    .getByRole("region", { name: "Decision Lab", exact: true })
+    .getByRole("region", { name: /^Decision Lab(?:, .+)?$/ })
     .first();
   await lab.getByLabel("Affordability priority").fill("0");
   await lab.getByLabel("Assessment view").selectOption("skeptic");
@@ -170,22 +172,21 @@ test("complete evidence loop: shared-error discovery, combined hypotheses, saved
   await check.getByRole("button", { name: "Save observations" }).click();
   await check.getByRole("button", { name: "Reconvene council" }).click();
   const review = page.getByRole("region", {
-    name: "Council reality review",
-    exact: true,
+    name: /^Council reality review, answer \d+$/,
   });
   await expect(
     review.getByText("Criterion met", { exact: false }),
   ).toBeVisible();
   await review.getByRole("tab", { name: /^Evidence assessments/ }).click();
   await expect(review.locator(".individual-answer")).toBeVisible();
-  await review.getByRole("tab", { name: /^Peer review/ }).click();
+  await review.getByRole("tab", { name: /^How they compared/ }).click();
   await expect(
     review.getByText("Both assessments expose the trade-offs.", {
       exact: false,
     }),
   ).toBeVisible();
   const revision = page
-    .getByRole("region", { name: "Reassess this decision", exact: true })
+    .getByRole("region", { name: /^Reassess this decision(?:, .+)?$/ })
     .first();
   await revision
     .getByRole("button", { name: "Reassess with new evidence" })
@@ -201,7 +202,7 @@ test("complete evidence loop: shared-error discovery, combined hypotheses, saved
     .click();
   await expect(
     page
-      .getByRole("region", { name: "Decision Lab", exact: true })
+      .getByRole("region", { name: /^Decision Lab(?:, .+)?$/ })
       .last()
       .getByRole("status", { name: "Decision outcome" }),
   ).toContainText("Build in-house leads");

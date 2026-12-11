@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import { api } from "../api";
 
@@ -52,7 +53,7 @@ export function LockEvidencePlan({ record, conversationId, test, payoffDraft, bu
   const [draft, edit, storageError] = useEvidenceDraft(`council.evidence-plan.${conversationId}.${record.id}`, { basis: "" });
   if (record.evidence_update) return <p role="status">A test is locked below this decision lab. Planning edits here cannot change that saved test.</p>;
   if (record.resolution || record.deadline <= today()) return <p className="reality-hint">Prospective test locking is closed for this forecast. Historical planning remains available.</p>;
-  return <section aria-label="Lock evidence plan">
+  return <Region label="Lock evidence plan">
     <button className="secondary-button" aria-expanded={open} onClick={() => setOpen(!open)}>Run this test and track the decision</button>
     {open && <form onSubmit={async e => {
       e.preventDefault(); if (busy || working || !acknowledged || !draft.basis.trim()) return;
@@ -78,7 +79,7 @@ export function LockEvidencePlan({ record, conversationId, test, payoffDraft, bu
       {error && <p role="alert">{error}</p>}
       <button className="primary-button" disabled={busy || working || !acknowledged || !draft.basis.trim()}>{working ? "Locking…" : "Lock test assumptions"}</button>
     </form>}
-  </section>;
+  </Region>;
 }
 
 export default function EvidenceUpdate({ record, conversationId, busy, onSaved }) {
@@ -97,7 +98,7 @@ export default function EvidenceUpdate({ record, conversationId, busy, onSaved }
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a"); a.href = url; a.download = `council-evidence-update-${record.id}.json`; a.click(); URL.revokeObjectURL(url);
   }
-  return <section className="forecast-decision evidence-update" aria-label="Evidence-to-Decision">
+  return <Region className="forecast-decision evidence-update" label="Evidence-to-Decision">
     <span className="eyebrow">{observation ? "OBSERVATION RECORDED" : "AWAITING TEST RESULT"}</span>
     <h4>{plan.name}: from evidence to action</h4>
     <p><strong>Positive means:</strong> {plan.positive}</p>
@@ -105,10 +106,10 @@ export default function EvidenceUpdate({ record, conversationId, busy, onSaved }
     <details><summary>Frozen assumptions and payoffs</summary>
       <p>Sensitivity: {number(plan.sensitivity)}% · False positive rate: {number(plan.false_positive)}% · Cost: {number(plan.cost)} {plan.unit}</p>
       <p><strong>Accuracy basis:</strong> {plan.accuracy_basis}</p>
-      <div className="decision-table-scroll" role="region" aria-label="Frozen test payoffs" tabIndex={0}>
+      <Region as="div" className="decision-table-scroll" role="region" label="Frozen test payoffs" tabIndex={0}>
         <table><thead><tr><th>Option</th><th>Event happens</th><th>Does not happen</th></tr></thead>
           <tbody>{plan.options.map((o, i) => <tr key={i}><th>{o.name}</th><td>{number(o.yes)}</td><td>{number(o.no)}</td></tr>)}</tbody></table>
-      </div>
+      </Region>
     </details>
     {observation ? <>
       <p><strong>Reported result: {observation.outcome}</strong> · Saved {timestamp(observation.created_at)}</p>
@@ -116,10 +117,10 @@ export default function EvidenceUpdate({ record, conversationId, busy, onSaved }
       <h4>Does this evidence change the action?</h4>
       {personal?.after && <p role="status"><strong>{JSON.stringify(personal.before.winners) === JSON.stringify(personal.after.winners) ? "Best action unchanged" : "Best action changes"}: {names(personal.before.winners)} → {names(personal.after.winners)}</strong> using your prior, now {number(personal.posterior)}%.</p>}
       {observation.outcome === "inconclusive" && <p role="status">Inconclusive evidence: no probability update or new action calculated. The original priors remain the reference.</p>}
-      <div className="decision-table-scroll" role="region" aria-label="Observed evidence decision changes" tabIndex={0}>
+      <Region as="div" className="decision-table-scroll" role="region" label="Observed evidence decision changes" tabIndex={0}>
         <table><thead><tr><th>Prediction</th><th>Original chance</th><th>Updated chance</th><th>Best action before</th><th>Best action after</th></tr></thead>
           <tbody>{analysis.rows.map(r => <tr key={r.id}><th>{r.name}</th><td>{number(r.probability)}%</td><td>{r.posterior === null ? observation.outcome === "inconclusive" ? "Not updated" : "Impossible under frozen assumptions" : `${number(r.posterior)}%`}</td><td>{names(r.before.winners)}</td><td>{r.after ? names(r.after.winners) : "No action calculated"}</td></tr>)}</tbody></table>
-      </div>
+      </Region>
       {analysis.rows.some(r => r.signal_chance === 0) && <p role="status">An impossible result contradicts a frozen prior or test assumption. Review the model; no posterior can be calculated for that row.</p>}
       <p className="reality-hint">Scroll the table to compare actions. The pool is updated as its own prior, not an average of updated experts. These are mathematical updates under your assumptions, not new expert endorsements or verified probabilities. Ties are shown.</p>
     </> : closed ? <p role="status">The forecast deadline or resolution has closed prospective observation entry. The locked plan remains inspectable.</p> : <form onSubmit={async e => {
@@ -143,5 +144,5 @@ export default function EvidenceUpdate({ record, conversationId, busy, onSaved }
       <pre>{JSON.stringify(update, null, 2)}</pre>
     </details>
     <button className="secondary-button" onClick={download}>Export evidence update</button>
-  </section>;
+  </Region>;
 }

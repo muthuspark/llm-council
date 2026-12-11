@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import { LockEvidencePlan } from "./EvidenceUpdate";
 import { analyzeExperiment, experimentError } from "../experimentValue";
@@ -30,7 +31,7 @@ export default function ExperimentPlanner({ record, conversationId, stakes, payo
   }
   const unit = stakes.unit || "the common payoff unit";
   if (stakes.error && !open) return null;
-  return <section className="forecast-decision" aria-label="Experiment planner">
+  return <Region className="forecast-decision" label="Experiment planner">
     <button className="secondary-button" aria-expanded={open} onClick={() => setOpen(!open)}>Is a test worth running?</button>
     {open && <>
       <h4>Price the evidence before collecting it</h4>
@@ -49,17 +50,17 @@ export default function ExperimentPlanner({ record, conversationId, stakes, payo
       {error || result.error ? <p role="status">{error || result.error}</p> : <>
         <p role="status"><strong>{result.rows[0].net > 0 ? "Positive modeled net value" : result.rows[0].net < 0 ? "Test cost exceeds modeled benefit" : "Test breaks even in this model"}: {num(result.rows[0].net)} {unit}</strong> using your locked prediction.</p>
         <p>Before costs, this test adds {num(result.rows[0].gross)} {unit} over acting now. That is its break-even cost under your assumptions, not a spending recommendation.</p>
-        <div className="decision-table-scroll" role="region" aria-label="Test value by prediction" tabIndex={0}>
+        <Region as="div" className="decision-table-scroll" role="region" label="Test value by prediction" tabIndex={0}>
           <table><thead><tr><th>Prediction</th><th>Act now</th><th>Benefit before cost</th><th>Net benefit after cost</th><th>Perfect information bound</th></tr></thead>
             <tbody>{result.rows.map(r => <tr key={r.id}><th>{r.name}</th><td>{names(r.current_winners)}</td><td>{num(r.gross)}</td><td>{num(r.net)}</td><td>{num(r.perfect_information_bound)}</td></tr>)}</tbody></table>
-        </div>
+        </Region>
         <p className="reality-hint">All values use {unit}. Missing experts remain excluded. Scroll tables to inspect all columns.</p>
         {result.rows.map(r => <details key={r.id} open={r.id === "personal"}>
           <summary>Contingent actions: {r.name}</summary>
-          <div className="decision-table-scroll" role="region" aria-label={`Test result actions: ${r.name}`} tabIndex={0}>
+          <Region as="div" className="decision-table-scroll" role="region" label={`Test result actions: ${r.name}`} tabIndex={0}>
             <table><thead><tr><th>Test result</th><th>Chance of result</th><th>Updated event chance</th><th>Best action (ties shown)</th></tr></thead>
               <tbody>{r.branches.map(b => <tr key={String(b.positive)}><th>{b.positive ? "Positive" : "Negative"}</th><td>{num(b.chance * 100)}%</td><td>{b.posterior === null ? "Impossible under these assumptions" : `${num(b.posterior)}%`}</td><td>{b.posterior === null ? "No action calculated" : names(b.winners)}</td></tr>)}</tbody></table>
-          </div>
+          </Region>
         </details>)}
         <details><summary>Calculation and limits</summary>
           <p>Bayes’ rule updates each prior separately: positive posterior = p × sensitivity / [p × sensitivity + (1 − p) × false positive rate]. Negative results use the complementary rates. Impossible results have no posterior and contribute zero.</p>
@@ -70,5 +71,5 @@ export default function ExperimentPlanner({ record, conversationId, stakes, payo
         <LockEvidencePlan record={record} conversationId={conversationId} test={draft} payoffDraft={payoffDraft} busy={busy} onSaved={onSaved} />
       </>}
     </>}
-  </section>;
+  </Region>;
 }

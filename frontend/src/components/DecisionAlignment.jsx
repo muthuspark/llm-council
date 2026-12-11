@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import { api } from "../api";
 import { alignDecision, alignmentError } from "../alignment";
@@ -7,7 +8,7 @@ const fitText = (row) => Math.abs(row.high - row.low) < 1e-9
   ? row.low.toFixed(2) : `${row.low.toFixed(2)}–${row.high.toFixed(2)}`;
 
 export default function DecisionAlignment({ brief, assessments, failed = [], saved,
-  conversationId, sourceIndex, sources = [], busy, onSaved }) {
+  conversationId, sourceIndex, sources = [], busy, onSaved, initialOpen = false }) {
   const key = `council.alignment.${conversationId}.${sourceIndex}`;
   const defaults = () => ({ baseRevision: saved?.revision || 0,
     profiles: saved?.profiles || [
@@ -25,7 +26,7 @@ export default function DecisionAlignment({ brief, assessments, failed = [], sav
     } catch { /* A damaged draft must not prevent reading a saved result. */ }
     return defaults();
   });
-  const [open, setOpen] = useState(!!saved);
+  const [open, setOpen] = useState(initialOpen || !!saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -56,8 +57,8 @@ export default function DecisionAlignment({ brief, assessments, failed = [], sav
     link.click();
     URL.revokeObjectURL(url);
   }
-  return <section className="decision-alignment" aria-label="Decision Alignment">
-    <button className="secondary-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+  return <Region className="decision-alignment" label="Decision Alignment">
+    <button className="secondary-button" autoFocus={initialOpen} aria-expanded={open} onClick={() => setOpen(!open)}>
       Align stakeholder priorities
     </button>
     {open && <>
@@ -112,7 +113,7 @@ export default function DecisionAlignment({ brief, assessments, failed = [], sav
               : <p><strong>No defensible compromise calculation yet.</strong> {result.eligible.length ? "Unknown ratings, unresolved requirements, or missing experts need attention." : "No option clears the saved requirement gates."} Inspect expert reasons and gather evidence before negotiating a choice.</p>}
           </div>
           <p className="alignment-scroll-hint reality-hint">Scroll the table horizontally to compare all stakeholders.</p>
-          <div className="revision-table-scroll" role="region" aria-label="Stakeholder trade-offs" tabIndex={0}>
+          <Region as="div" className="revision-table-scroll" role="region" label="Stakeholder trade-offs" tabIndex={0}>
             <table className="revision-table">
               <caption>Weighted fit / 5, then sacrifice from personal best / 5. Lower sacrifice is better.</caption>
               <thead><tr><th scope="col">Option</th>{draft.profiles.map((p, i) => <th scope="col" key={i}>{p.name.trim()}</th>)}<th scope="col">Assessment</th></tr></thead>
@@ -128,7 +129,7 @@ export default function DecisionAlignment({ brief, assessments, failed = [], sav
                   </td></tr>;
               })}</tbody>
             </table>
-          </div>
+          </Region>
           <p className="reality-hint">Each person's priorities are normalized by their own total. Sacrifice is the gap from their best eligible weighted fit, not emotional cost or a percentage. Unknown ranges are never filled with invented scores. A dominated option cannot win the compromise calculation. Ties stay visible. This method is a discussion aid, not a fairness guarantee.</p>
           {!!failed.length && <p className="inline-warning">Missing expert assessments: {failed.join(", ")}. Compromise calculation is withheld.</p>}
         </>}
@@ -143,5 +144,5 @@ export default function DecisionAlignment({ brief, assessments, failed = [], sav
         {notice && <p role="status">{notice}</p>}
       </form>
     </>}
-  </section>;
+  </Region>;
 }

@@ -8,6 +8,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from backend import main, storage, providers, council, stress_test, reality_check
 
+# These historical-workflow fixtures deliberately retain archived role IDs.
+# The public-figure default and migration are covered by personalities.spec.js.
+main.AVAILABLE_EXPERTS = ['analyst', 'skeptic', 'inventor', 'pragmatist', 'moderator']
+main.COUNCIL_MODELS = ['analyst', 'skeptic', 'inventor', 'pragmatist']
+main.CHAIRMAN_MODEL = 'moderator'
+
 folder = tempfile.TemporaryDirectory(prefix='council-reality-e2e-')
 storage.DATA_DIR = folder.name
 state = {'fail': False, 'slow': False, 'offline': False}
@@ -32,7 +38,7 @@ async def query(model, messages, **kwargs):
             'next_action': 'Test the repair with 20 new customers.',
             'pass_condition': 'At least 12 must complete without help, with no critical errors.',
         })
-    elif 'FINAL RANKING:' in prompt and 'Chairman of an LLM' not in prompt:
+    elif 'FINAL RANKING:' in prompt and 'INDEPENDENT PERSPECTIVES (anonymous' not in prompt:
         content = 'The first assessment respects the criterion. FINAL RANKING:\n1. Response A\n2. Response B'
     elif 'SOURCE RECORDS (JSON)' in prompt:
         content = '## Grounded recommendation\nThe budget is limited [S1:L2]. The proposals conflict [S1:L1: "Must work offline."] [S2:L1]. An invented citation [S99:L1] must be inspected.\n\nUnknown: which constraint takes priority?'

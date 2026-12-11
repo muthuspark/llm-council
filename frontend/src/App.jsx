@@ -1,18 +1,16 @@
-import Forecasts, { ForecastLedger } from "./components/Forecasts";
-import DecisionCommitments, { DecisionQueue } from "./components/DecisionCommitments";
-import DecisionRobustness from "./components/DecisionRobustness";
-import DecisionAlignment from "./components/DecisionAlignment";
-import EvidenceTriage from "./components/EvidenceTriage";
-import { DecisionRevisionForm } from "./components/DecisionRevision";
+import { readStoredItem, writeStoredItem, removeStoredItem, retryStorage, useStorageUnavailable } from "./storage";
+import CouncilIntro from "./components/CouncilIntro";
+import ForecastLedger from "./components/ForecastLedger";
+import DecisionQueue from "./components/DecisionQueue";
+import { deferred } from "./components/deferred";
+import DeferredDisclosure from "./components/DeferredDisclosure";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
-  ArrowUpRight,
   ChevronDown,
   ChevronRight,
   CircleHelp,
   Download,
-  FlaskConical,
   History,
   Menu,
   MessageSquare,
@@ -28,15 +26,13 @@ import {
   Trash2,
   X,
   Pencil,
-  Lightbulb,
-  Code2,
-  Scale,
   ExternalLink,
 } from "lucide-react";
-import CouncilResult, { Markdown, ModelMark } from "./components/CouncilResult";
+import { ModelMark } from "./components/ModelMark";
 import AlternativePaths, {
   ForkAnswer,
   PathSnapshots,
+  PathOrigin,
 } from "./components/AlternativePaths";
 import CouncilInterview, { InterviewRecord } from "./components/CouncilInterview";
 import ExpertSettings from "./components/ExpertSettings";
@@ -49,36 +45,23 @@ import { modelName } from "./models";
 import { api } from "./api";
 import "./App.css";
 
+const CouncilResult = deferred(() => import("./components/CouncilResult"));
+const Markdown = deferred(() => import("./components/Markdown"), "Markdown");
+const Forecasts = deferred(() => import("./components/Forecasts"));
+const DecisionCommitments = deferred(() => import("./components/DecisionCommitments"));
+const DecisionRobustness = deferred(() => import("./components/DecisionRobustness"));
+const DecisionAlignment = deferred(() => import("./components/DecisionAlignment"));
+const EvidenceTriage = deferred(() => import("./components/EvidenceTriage"));
+const DecisionRevisionForm = deferred(() => import("./components/DecisionRevision"), "DecisionRevisionForm");
+
 function stored(key, fallback) {
   try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    return JSON.parse(readStoredItem(key)) ?? fallback;
   } catch {
     return fallback;
   }
 }
-const starterPrompts = [
-  {
-    icon: <Scale size={18} />,
-    title: "Compare options in Decision Lab",
-    category: "STRATEGY",
-    prompt:
-      "Help me make a difficult decision. Ask me about the options, constraints, and what matters most, then compare the trade-offs.",
-  },
-  {
-    icon: <Code2 size={18} />,
-    title: "Find the strongest approach",
-    category: "ENGINEERING",
-    prompt:
-      "I want to compare technical approaches to a problem. Ask me what I am building and the constraints before recommending an architecture.",
-  },
-  {
-    icon: <Lightbulb size={18} />,
-    title: "See what you might be missing",
-    category: "RESEARCH",
-    prompt:
-      "Help me investigate an idea from multiple perspectives. Ask me for the idea, then identify assumptions, counterarguments, and questions worth exploring.",
-  },
-];
+
 
 function Logo({ large = false }) {
   return (
@@ -142,6 +125,7 @@ function exportConversation(conversation) {
 }
 
 export default function App() {
+  const storageUnavailable = useStorageUnavailable();
   const [commitmentRevision, setCommitmentRevision] = useState(0);
   const [forecastRevision, setForecastRevision] = useState(0);
   const [conversations, setConversations] = useState([]);
@@ -165,8 +149,8 @@ export default function App() {
     stored("council.decision.draft", emptyDecision),
   );
   useEffect(() => {
-    localStorage.setItem("council.decision.mode", JSON.stringify(decisionMode));
-    localStorage.setItem(
+    writeStoredItem("council.decision.mode", JSON.stringify(decisionMode));
+    writeStoredItem(
       "council.decision.draft",
       JSON.stringify(decisionDraft),
     );
@@ -185,6 +169,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => stored("council.theme", "light"));
   const [elapsed, setElapsed] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(null);
   const abortRef = useRef(null);
   const composerRef = useRef(null);
   const searchRef = useRef(null);
@@ -202,8 +187,8 @@ export default function App() {
       .then(async ([settings, list]) => {
         if (!active) return;
         setConfig(settings);
-        localStorage.removeItem("council.models");
-        localStorage.removeItem("council.chairman");
+        removeStoredItem("council.models");
+        removeStoredItem("council.chairman");
         setExpertSettings((previous) =>
           Object.fromEntries(
             (settings.experts || []).map((expert) => {
@@ -251,25 +236,25 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    localStorage.setItem(
+    writeStoredItem(
       "council.local.settings",
       JSON.stringify(expertSettings),
     );
   }, [expertSettings]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("council.theme", JSON.stringify(theme));
+    writeStoredItem("council.theme", JSON.stringify(theme));
   }, [theme]);
   useEffect(() => {
-    localStorage.setItem("council.draft", JSON.stringify(draft));
+    writeStoredItem("council.draft", JSON.stringify(draft));
   }, [draft]);
   useEffect(() => {
     if (models)
-      localStorage.setItem("council.local.experts", JSON.stringify(models));
+      writeStoredItem("council.local.experts", JSON.stringify(models));
   }, [models]);
   useEffect(() => {
     if (chairman)
-      localStorage.setItem("council.local.chairman", JSON.stringify(chairman));
+      writeStoredItem("council.local.chairman", JSON.stringify(chairman));
   }, [chairman]);
   useEffect(() => {
     function keyboard(event) {
@@ -287,7 +272,7 @@ export default function App() {
         event.preventDefault();
         selectionVersion.current++;
         setConversation(null);
-        localStorage.removeItem("council.selected");
+        removeStoredItem("council.selected");
         setDraft("");
         composerRef.current?.focus();
       }
@@ -345,6 +330,22 @@ export default function App() {
     return () => clearInterval(timer);
   }, [busy]);
 
+  useEffect(() => {
+    if (!focusRequest || conversation?.id !== focusRequest.conversationId) return;
+    function focusRecord() {
+      const target = document.getElementById(focusRequest.targetId);
+      if (!target) return false;
+      target.scrollIntoView({ block: "start" });
+      target.focus({ preventScroll: true });
+      return true;
+    }
+    const observer = new MutationObserver(() => {
+      if (focusRecord()) observer.disconnect();
+    });
+    if (!focusRecord()) observer.observe(messagesRef.current, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [focusRequest, conversation?.id]);
+
   async function selectConversation(id, commitmentId, forecastId) {
     if (sendLock.current) return;
     const version = ++selectionVersion.current;
@@ -352,11 +353,11 @@ export default function App() {
       const saved = await api.getConversation(id);
       if (version !== selectionVersion.current) return;
       setConversation(saved);
-      if (commitmentId || forecastId) requestAnimationFrame(() => {
-        const target = document.getElementById(forecastId ? `forecast-${forecastId}` : `commitment-${commitmentId}`);
-        target?.scrollIntoView({ block: "start" }); target?.focus({ preventScroll: true });
-      });
-      localStorage.setItem("council.selected", JSON.stringify(id));
+      setFocusRequest(commitmentId || forecastId ? {
+        conversationId: id,
+        targetId: forecastId ? `forecast-${forecastId}` : `commitment-${commitmentId}`,
+      } : null);
+      writeStoredItem("council.selected", JSON.stringify(id));
       setSidebarOpen(false);
       setMenuOpen(false);
       setError("");
@@ -369,7 +370,7 @@ export default function App() {
     selectionVersion.current++;
     pendingEvidenceConversation.current = null;
     setConversation(null);
-    localStorage.removeItem("council.selected");
+    removeStoredItem("council.selected");
     setDraft("");
     setError("");
     setSidebarOpen(false);
@@ -430,7 +431,7 @@ export default function App() {
           { ...activeConversation, message_count: 0 },
           ...previous,
         ]);
-        localStorage.setItem(
+        writeStoredItem(
           "council.selected",
           JSON.stringify(activeConversation.id),
         );
@@ -567,7 +568,7 @@ export default function App() {
       if (!current) {
         current = await api.createConversation();
         setConversation(current);
-        localStorage.setItem("council.selected", JSON.stringify(current.id));
+        writeStoredItem("council.selected", JSON.stringify(current.id));
       }
       const record = await api.startInterview(current.id, {
         content: draft.trim(), models: selectedModels, chairman: selectedChairman,
@@ -606,7 +607,7 @@ export default function App() {
       const branch = await api.forkConversation(conversation.id, index, title);
       selectionVersion.current++;
       setConversation(branch);
-      localStorage.setItem("council.selected", JSON.stringify(branch.id));
+      writeStoredItem("council.selected", JSON.stringify(branch.id));
       setConversations(
         await api.listConversations().catch(() => conversations),
       );
@@ -639,10 +640,10 @@ export default function App() {
         ? await api.removeSource(current.id, removeId)
         : await api.addSource(current.id, source);
       if (!removeId)
-        localStorage.removeItem(`council.evidence.draft.${current.id}`);
+        removeStoredItem(`council.evidence.draft.${current.id}`);
       setConversation(saved);
       pendingEvidenceConversation.current = null;
-      localStorage.setItem("council.selected", JSON.stringify(current.id));
+      writeStoredItem("council.selected", JSON.stringify(current.id));
       setConversations(
         await api.listConversations().catch(() => conversations),
       );
@@ -666,7 +667,7 @@ export default function App() {
       const saved = await api.changeMemory(current.id, id, remove);
       setConversation(saved);
       pendingEvidenceConversation.current = null;
-      localStorage.setItem("council.selected", JSON.stringify(current.id));
+      writeStoredItem("council.selected", JSON.stringify(current.id));
       setConversations(
         await api.listConversations().catch(() => conversations),
       );
@@ -753,7 +754,7 @@ export default function App() {
           <span>
             council<span className="brand-period">.</span>
           </span>
-          <span className="brand-local">LOCAL</span>
+
         </button>
         <button
           className="new-button"
@@ -761,7 +762,7 @@ export default function App() {
           disabled={busy}
         >
           <Plus size={17} />
-          New conversation<span className="key-hint">⌘ ⇧ O</span>
+          New conversation
         </button>
         <label className="search-box">
           <Search size={15} />
@@ -772,11 +773,11 @@ export default function App() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <kbd>⌘ K</kbd>
+
         </label>
         <div className="sidebar-label">
           <History size={13} />
-          YOUR CONVERSATIONS<span>{conversations.length}</span>
+          YOUR CONVERSATIONS
         </div>
         <nav className="conversation-list">
           {initializing ? (
@@ -807,17 +808,10 @@ export default function App() {
           )}
         </nav>
         <div className="sidebar-bottom">
-          <div className="private-note">
-            <ShieldCheck size={17} />
-            <div>
-              <strong>Your workspace, your machine</strong>
-              <span>History saved on this device’s server</span>
-            </div>
-          </div>
           <div className="sidebar-footer">
             <span className="workspace-avatar">Y</span>
             <span>
-              Personal workspace<small>Local Ollama experts</small>
+              Saved on this computer
             </span>
             <button
               className="icon-button"
@@ -840,16 +834,9 @@ export default function App() {
             >
               <Menu size={19} />
             </button>
-            <FlaskConical size={17} />
-            <span>Workspace</span>
-            <ChevronRight size={13} />
             <strong>{conversation?.title || "New conversation"}</strong>
           </div>
           <div className="top-actions">
-            <span className={`connection-state ${config ? "" : "offline"}`}>
-              <span />
-              {config ? "Local workspace" : "Connecting"}
-            </span>
             {hasMessages && (
               <>
                 <button
@@ -897,49 +884,23 @@ export default function App() {
               </>
             )}
             <button
-              className={`icon-button ${settingsOpen ? "selected" : ""}`}
-              aria-label="Configure council"
+              className={`settings-button ${settingsOpen ? "selected" : ""}`}
+              aria-label="Settings"
               aria-expanded={settingsOpen}
               onClick={() => setSettingsOpen(!settingsOpen)}
             >
               <Settings2 size={18} />
+              Settings
             </button>
           </div>
         </header>
         <div className="workspace-body">
           <main className={`main-panel ${hasMessages ? "has-messages" : ""}`}>
+            {(initializing || hasMessages || decisionMode || pendingInterview || interviewing) && (
+              <h1 className="sr-only">{conversation?.title || (decisionMode ? "Set up a decision" : "Council workspace")}</h1>
+            )}
             <div className="messages-scroll" ref={messagesRef}>
-              {!initializing && <ForecastLedger revision={forecastRevision} busy={busy} onSelect={(id, forecastId) => selectConversation(id, null, forecastId)} />}
-              {!initializing && <DecisionQueue revision={commitmentRevision} busy={busy} onSelect={selectConversation} />}
-              {!initializing && (
-                <EvidenceBrief
-                  key={conversation?.id || "new"}
-                  conversation={conversation}
-                  busy={busy}
-                  onAdd={(source) => changeEvidence(source)}
-                  onRemove={(id) => changeEvidence(null, id)}
-                />
-              )}
-              {!initializing && (
-                <CouncilMemory
-                  revision={memoryRevision}
-                  conversation={conversation}
-                  busy={busy}
-                  onChange={changeMemory}
-                />
-              )}
-              {!initializing && hasMessages && (
-                <AlternativePaths
-                  key={`paths-${conversation.id}`}
-                  conversation={conversation}
-                  busy={busy}
-                  canRun={!!config?.ollama?.ready && !!selectedModels.length}
-                  onSelect={selectConversation}
-                  onCompare={(text, ids) =>
-                    sendMessage(null, undefined, text, undefined, ids)
-                  }
-                />
-              )}
+              {conversation?.fork && <PathOrigin conversation={conversation} busy={busy} onSelect={selectConversation} />}
               {!initializing && decisionMode && (
                 <DecisionBrief
                   value={decisionDraft}
@@ -956,73 +917,10 @@ export default function App() {
                 </div>
               ) : !hasMessages && (decisionMode || pendingInterview || interviewing) ? null : !hasMessages ? (
                 <div className="welcome">
-                  <div className="welcome-label">
-                    <span className="status-dot" />
-                    INDEPENDENT MINDS. ONE TABLE.
-                  </div>
-                  <h1>
-                    Give your question
-                    <br />
-                    more than one perspective<span>.</span>
-                  </h1>
-                  <p className="welcome-description">
-                    A single answer is a starting point. Let your council think
-                    independently, challenge each other, and bring you a
-                    considered response.
-                  </p>
-                  <div className="council-lineup">
-                    <div className="lineup-marks">
-                      {selectedModels.map((model) => (
-                        <ModelMark key={model} model={model} />
-                      ))}
-                    </div>
-                    <div>
-                      <strong>
-                        {selectedModels.length}{" "}
-                        {selectedModels.length === 1 ? "mind" : "minds"} at the
-                        table
-                      </strong>
-                      <span>
-                        {localModelCount} local models · 3 stages of
-                        deliberation
-                      </span>
-                    </div>
-                    <button
-                      className="quiet-button"
-                      onClick={() => setSettingsOpen(true)}
-                    >
-                      Configure
-                      <ArrowUpRight size={14} />
-                    </button>
-                  </div>
-                  <div className="starter-heading">
-                    A FEW WAYS TO START<span>Make the question yours</span>
-                  </div>
-                  <div className="starter-list">
-                    {starterPrompts.map(({ icon, title, category, prompt }) => (
-                      <button
-                        key={title}
-                        onClick={() => {
-                          if (category === "STRATEGY") {
-                            setDecisionMode(true);
-                            setDraft(
-                              "Help me choose between these options. Here is what I know: ",
-                            );
-                            messagesRef.current?.scrollTo({
-                              top: 0,
-                              behavior: "smooth",
-                            });
-                          } else setDraft(prompt);
-                          composerRef.current?.focus();
-                        }}
-                      >
-                        {icon}
-                        <span>{title}</span>
-                        <span className="starter-category">{category}</span>
-                        <ArrowUpRight size={16} />
-                      </button>
-                    ))}
-                  </div>
+                  <h1>What’s on your mind?</h1>
+                  <p className="welcome-description">Ask a question or talk through a decision.</p>
+                  <CouncilIntro config={config} selected={selectedModels} chairman={selectedChairman}
+                    onChange={setModels} onSettings={() => setSettingsOpen(true)} busy={busy} />
                 </div>
               ) : (
                 <div className="conversation-content">
@@ -1115,7 +1013,11 @@ export default function App() {
                                 }}
                               />
                               {message.metadata?.decision && message.stage1?.some((a) => a.ratings) && (
-                                <EvidenceTriage
+                                <DeferredDisclosure tool={EvidenceTriage}
+                                  title="Find the assumptions that could change this decision"
+                                  regionName="Evidence Triage" className="evidence-triage"
+                                  hint="Find where evidence matters before spending time on more research."
+                                  initiallyActive={Object.keys(stored(`council.triage.${conversation.id}.${index}`, {}) || {}).length > 0}
                                   brief={message.metadata.decision}
                                   assessments={message.stage1.filter((a) => a.ratings)}
                                   failed={message.metadata.failed_models}
@@ -1127,7 +1029,9 @@ export default function App() {
                                 />
                               )}
                               {message.metadata?.decision && message.stage1?.some((a) => a.ratings) && (
-                                <DecisionAlignment
+                                <DeferredDisclosure tool={DecisionAlignment}
+                                  title="Align stakeholder priorities" regionName="Decision Alignment" className="decision-alignment"
+                                  initiallyActive={Boolean(message.metadata.alignment)}
                                   brief={message.metadata.decision}
                                   assessments={message.stage1.filter((a) => a.ratings)}
                                   failed={message.metadata.failed_models}
@@ -1143,7 +1047,9 @@ export default function App() {
                                 />
                               )}
                               {message.metadata?.decision && (
-                                <DecisionRobustness conversationId={conversation.id} sourceIndex={index} />
+                                <DeferredDisclosure tool={DecisionRobustness}
+                                  title="Test decision robustness" regionName="Decision Robustness" className="decision-robustness"
+                                  conversationId={conversation.id} sourceIndex={index} />
                               )}
                               {message.metadata?.decision && (
                                 <DecisionRevisionForm
@@ -1197,6 +1103,12 @@ export default function App() {
               )}
             </div>
             <div className="composer-area">
+              {storageUnavailable && (
+                <div className="storage-notice" role="status">
+                  <p>Browser storage is unavailable. Keep this tab open: drafts and preferences may be lost when it closes. Saved conversations remain on your local server.</p>
+                  <button type="button" className="quiet-button" onClick={retryStorage}>Retry browser storage</button>
+                </div>
+              )}
               {error && (
                 <div className="error-banner" role="alert">
                   <span>{error}</span>
@@ -1209,36 +1121,6 @@ export default function App() {
                   </button>
                 </div>
               )}
-              <div
-                className="decision-mode-switch"
-                role="group"
-                aria-label="Question mode"
-              >
-                <button
-                  type="button"
-                  className="quiet-button"
-                  aria-pressed={!decisionMode}
-                  disabled={busy}
-                  onClick={() => setDecisionMode(false)}
-                >
-                  Ask a question
-                </button>
-                <button
-                  type="button"
-                  className="quiet-button"
-                  aria-pressed={decisionMode}
-                  disabled={busy}
-                  onClick={() => {
-                    setDecisionMode(true);
-                    messagesRef.current?.scrollTo({
-                      top: 0,
-                      behavior: "smooth",
-                    });
-                  }}
-                >
-                  Compare options
-                </button>
-              </div>
               <form
                 className={`composer ${busy ? "is-working" : ""}`}
                 onSubmit={sendMessage}
@@ -1255,7 +1137,7 @@ export default function App() {
                   placeholder={
                     hasMessages
                       ? "Ask a follow-up. The council remembers the conversation."
-                      : "What would you like to think through?"
+                      : "Type your question here…"
                   }
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
@@ -1272,24 +1154,7 @@ export default function App() {
                   disabled={busy || initializing}
                 />
                 <div className="composer-toolbar">
-                  <button
-                    type="button"
-                    className="council-picker"
-                    onClick={() => setSettingsOpen(!settingsOpen)}
-                  >
-                    <Logo />
-                    <span>
-                      {selectedModels.length} council{" "}
-                      {selectedModels.length === 1 ? "member" : "members"}
-                    </span>
-                    <ChevronDown size={13} />
-                  </button>
                   <div className="send-controls">
-                    <button type="button" className="quiet-button interview-trigger"
-                      onClick={startInterview} disabled={busy || initializing || !draft.trim() || !selectedModels.length || !config?.ollama?.ready}
-                      title={`Ask each expert what missing fact could change the advice. Adds ${selectedModels.length} local generations before deliberation.`}>
-                      Interview first
-                    </button>
                     {busy && !savingEvidence ? (
                       <>
                         <span className="elapsed">{elapsed}s</span>
@@ -1304,7 +1169,6 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        <span className="enter-hint">↵ to send</span>
                         <button
                           className="send-button"
                           type="submit"
@@ -1317,24 +1181,89 @@ export default function App() {
                           }
                           aria-label="Send question to council"
                         >
-                          <ArrowUp size={18} />
+                          Ask <ArrowUp size={18} />
                         </button>
                       </>
                     )}
                   </div>
                 </div>
               </form>
-              <div className="composer-footnote">
-                <span>
-                  {decisionMode
-                    ? "Decision Lab: independent ratings, peer review, interactive trade-offs."
-                    : "Independent answers. Anonymous review. One synthesis."}
-                </span>
-                <button
-                  onClick={() => setHelpOpen(true)}
-                  aria-label="How the council works"
+              {config && !config.ollama?.ready && <p className="connection-help" role="status">Answers are unavailable right now. Open Settings to check the connection.</p>}
+              <details className="workspace-options">
+                <summary>More options</summary>
+                <div
+                  className="decision-mode-switch"
+                  role="group"
+                  aria-label="Question mode"
                 >
-                  <CircleHelp size={13} />
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    aria-pressed={!decisionMode}
+                    disabled={busy}
+                    onClick={() => setDecisionMode(false)}
+                  >
+                    Ask a question
+                  </button>
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    aria-pressed={decisionMode}
+                    disabled={busy}
+                    onClick={() => {
+                      setDecisionMode(true);
+                      messagesRef.current?.scrollTo({
+                        top: 0,
+                        behavior: "smooth",
+                      });
+                    }}
+                  >
+                    Compare options
+                  </button>
+                </div>
+                      <button type="button" className="quiet-button interview-trigger"
+                        onClick={startInterview} disabled={busy || initializing || !draft.trim() || !selectedModels.length || !config?.ollama?.ready}
+                        title="Get a few questions to help explain your situation.">
+                        Ask me questions first
+                      </button>
+                <div className="workspace-tools">
+                  {!initializing && <ForecastLedger revision={forecastRevision} busy={busy} onSelect={(id, forecastId) => selectConversation(id, null, forecastId)} />}
+                  {!initializing && <DecisionQueue revision={commitmentRevision} busy={busy} onSelect={selectConversation} />}
+                  {!initializing && (
+                    <EvidenceBrief
+                      key={conversation?.id || "new"}
+                      conversation={conversation}
+                      busy={busy}
+                      onAdd={(source) => changeEvidence(source)}
+                      onRemove={(id) => changeEvidence(null, id)}
+                    />
+                  )}
+                  {!initializing && (
+                    <CouncilMemory
+                      revision={memoryRevision}
+                      conversation={conversation}
+                      busy={busy}
+                      onChange={changeMemory}
+                    />
+                  )}
+                  {!initializing && hasMessages && (
+                    <AlternativePaths
+                      key={`paths-${conversation.id}`}
+                      conversation={conversation}
+                      busy={busy}
+                      canRun={!!config?.ollama?.ready && !!selectedModels.length}
+                      onSelect={selectConversation}
+                      onCompare={(text, ids) =>
+                        sendMessage(null, undefined, text, undefined, ids)
+                      }
+                    />
+                  )}
+                </div>
+              </details>
+              <div className="composer-footnote">
+                <span>AI can make mistakes. Check important information.</span>
+                <button onClick={() => setHelpOpen(true)} aria-label="How the council works">
+                  <CircleHelp size={16} />
                 </button>
               </div>
             </div>
@@ -1345,7 +1274,6 @@ export default function App() {
           >
             <div className="panel-heading">
               <span>
-                <span className="eyebrow">THE ROUND TABLE</span>
                 <h2>Your council</h2>
               </span>
               <button
@@ -1357,8 +1285,7 @@ export default function App() {
               </button>
             </div>
             <p className="panel-description">
-              Different strengths.
-              <br />A more considered answer.
+              Choose who helps with your question.
             </p>
             <div className="panel-section-title">
               EXPERT PERSONALITIES<span>{selectedModels.length} selected</span>

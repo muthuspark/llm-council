@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -50,11 +51,11 @@ function Backtest({ revision, onSelect, busy }) {
     {report && <>
       {changed ? <p role="status">Lineup changed. Replay to update the matched comparison.</p> : <>
         <p><strong>{report.matched_count} matched resolved events</strong> of {report.total_count} saved forecasts · {report.eligible_count} eligible events · As of {report.as_of} UTC</p>
-        <div className="revision-table-scroll" role="region" aria-label="Matched lineup scores" tabIndex={0}>
+        <Region as="div" className="revision-table-scroll" role="region" label="Matched lineup scores" tabIndex={0}>
           <table className="revision-table"><caption>Mean Brier error on exactly the same events (lower is better)</caption><thead><tr><th>Prediction</th><th>Mean error</th></tr></thead>
             <tbody><tr><th>Your locked prediction</th><td>{score(report.personal_brier)}</td></tr><tr><th>Full identifiable expert pool</th><td>{score(report.full_brier)}</td></tr><tr><th>Selected lineup</th><td>{score(report.lineup_brier)}</td></tr></tbody>
           </table>
-        </div>
+        </Region>
       </>}
       <fieldset disabled={loading}>
         <legend>Choose saved expert configurations</legend>
@@ -87,11 +88,11 @@ function Backtest({ revision, onSelect, busy }) {
       </>}
       <details><summary>Did adding each expert help the full pool?</summary>
         <p>For each configuration, compare the full pool with the same pool minus that expert, on the same events with at least two identifiable estimates. Positive improvement means adding the expert reduced error. Rows use different cohorts and must not be ranked against each other. This analysis is independent of your selected lineup.</p>
-        <div className="revision-table-scroll" role="region" aria-label="Expert contribution scores" tabIndex={0}>
+        <Region as="div" className="revision-table-scroll" role="region" label="Expert contribution scores" tabIndex={0}>
           <table className="revision-table backtest-contributions"><thead><tr><th>Saved configuration</th><th>Matched events</th><th>With expert</th><th>Without expert</th><th>Improvement from adding</th></tr></thead><tbody>
             {report.contributions.map(c => { const config = report.configurations.find(e => e.id === c.configuration); return <tr key={c.configuration}><th>{config?.name} <small>{config?.settings.model} · {c.configuration.slice(0, 8)}</small></th><td>{c.count}</td><td>{score(c.with_brier)}</td><td>{score(c.without_brier)}</td><td>{c.improvement == null ? "Unscored" : `${c.improvement > 0 ? "+" : ""}${score(c.improvement)}`}</td></tr>; })}
           </tbody></table>
-        </div>
+        </Region>
         <p>Exact cohort IDs and per-event errors are included in the exported report. No automatic weights or claims of causality.</p>
       </details>
     </>}
@@ -99,8 +100,8 @@ function Backtest({ revision, onSelect, busy }) {
 }
 export default function CouncilBacktest(props) {
   const [open, setOpen] = useState(false);
-  return <section aria-label="Council Backtest Lab">
+  return <Region label="Council Backtest Lab">
     <button className="secondary-button" aria-expanded={open} onClick={() => setOpen(!open)}>Backtest a council lineup</button>
     {open && <Backtest key={props.revision} {...props} />}
-  </section>;
+  </Region>;
 }

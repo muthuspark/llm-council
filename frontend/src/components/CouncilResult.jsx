@@ -1,7 +1,8 @@
+import { RegionScope } from "./Region";
+import { Markdown } from "./Markdown";
+import { ModelMark } from "./ModelMark";
 import { MemoryRecord } from "./CouncilMemory";
-import { useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { useId, useState } from "react";
 import {
   Check,
   Copy,
@@ -16,51 +17,9 @@ import {
 import { EvidenceRecord } from "./EvidenceRecord";
 import DecisionLab from "./DecisionLab";
 import { DecisionRevisionRecord } from "./DecisionRevision";
-import { EvidenceContext, useEvidence, citationMarkdown } from "../evidence";
-import { modelName, perspectiveName, expertMark } from "../models";
+import { EvidenceContext } from "../evidence";
+import { modelName, perspectiveName } from "../models";
 
-export function ModelMark({ model = "", small = false }) {
-  return (
-    <span
-      className={`model-mark expert-${model} ${small ? "small" : ""}`}
-      aria-hidden="true"
-    >
-      {expertMark(model)}
-    </span>
-  );
-}
-
-export function Markdown({ children }) {
-  const evidence = useEvidence();
-  return (
-    <div className="prose">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              onClick={(event) => {
-                if (!evidence || !href?.startsWith(`#${evidence.scope}-`))
-                  return;
-                const target = document.getElementById(href.slice(1));
-                if (!target) return;
-                event.preventDefault();
-                target.closest("details").open = true;
-                target.scrollIntoView({ block: "center" });
-                target.focus({ preventScroll: true });
-              }}
-            >
-              {children}
-            </a>
-          ),
-        }}
-      >
-        {citationMarkdown(children || "", evidence)}
-      </ReactMarkdown>
-    </div>
-  );
-}
 
 function CopyButton({ text, onError }) {
   const [copied, setCopied] = useState(false);
@@ -217,6 +176,7 @@ export default function CouncilResult({
   sourceResponse,
   children,
 }) {
+  const outputId = useId();
   const [view, setView] = useState("final");
   const [selected, setSelected] = useState(0);
   const [compare, setCompare] = useState(false);
@@ -258,14 +218,36 @@ export default function CouncilResult({
   const rankings = metadata.aggregate_rankings || [];
   const current = stage1[Math.min(selected, stage1.length - 1)];
   const review = stage2[Math.min(reviewIndex, stage2.length - 1)];
-  const resolvedView =
+  const preferredView =
     running && !stage3 && view === "final"
       ? stage1.length
         ? "answers"
         : "final"
       : view;
 
+  const outputTabs = [
+    { id: "final", name: reality ? "Decision update" : stress ? "Revised answer" : "Answer", enabled: Boolean(stage3) },
+    { id: "answers", name: reality ? "Evidence assessments" : stress ? "Objections" : "Perspectives", enabled: stage1.length > 0 },
+    { id: "reviews", name: stress ? "Expert exchange" : "How they compared", enabled: stress ? stage1.length > 0 : stage2.length > 0 },
+  ];
+  const availableTabs = outputTabs.filter(tab => tab.enabled);
+  const resolvedView = availableTabs.find(tab => tab.id === preferredView)?.id || availableTabs[0]?.id || "final";
+  function navigateTabs(event, id) {
+    const index = availableTabs.findIndex(tab => tab.id === id);
+    let next;
+    if (event.key === "ArrowRight") next = (index + 1) % availableTabs.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + availableTabs.length) % availableTabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = availableTabs.length - 1;
+    else return;
+    event.preventDefault();
+    const tab = availableTabs[next];
+    setView(tab.id);
+    document.getElementById(`${outputId}-tab-${tab.id}`)?.focus();
+  }
+
   return (
+    <RegionScope label={`answer ${Math.floor(messageIndex / 2) + 1}`}>
     <EvidenceContext.Provider
       value={
         metadata.sources
@@ -275,15 +257,12 @@ export default function CouncilResult({
     >
       <section
         id={`answer-${messageIndex}`}
-        className="council-result"
+        className={`council-result ${running ? "is-running" : "is-settled"}`}
         aria-label={
-          reality
-            ? "Council reality review"
-            : stress
-              ? "Council stress test"
-              : "Council response"
+          `${reality ? "Council reality review" : stress ? "Council stress test" : "Council response"}, answer ${Math.floor(messageIndex / 2) + 1}`
         }
       >
+        <h2 className="sr-only">Council answer {Math.floor(messageIndex / 2) + 1}</h2>
         <div className="result-heading">
           <span className="council-avatar">
             <span />
@@ -305,7 +284,7 @@ export default function CouncilResult({
                 ? "Stopped"
                 : metadata.error
                   ? "Needs attention"
-                  : "Deliberation complete"}
+                  : "Answer ready"}
           </span>
           {metadata.timings?.total != null && (
             <span className="duration">{metadata.timings.total}s</span>
@@ -361,7 +340,7 @@ export default function CouncilResult({
           changes={metadata.revision_changes}
           provisional={running || metadata.error || metadata.interrupted}
         />
-        <div className="phase-track" aria-label="Deliberation progress">
+        {(running || metadata.error || metadata.interrupted) && <div className="phase-track" aria-label="Deliberation progress">
           {phases.map((name, index) => (
             <div
               className={`phase-item ${index < active ? "done" : ""} ${index === active ? "current" : ""}`}
@@ -374,7 +353,7 @@ export default function CouncilResult({
               {index === active && running && <span className="pulse-dot" />}
             </div>
           ))}
-        </div>
+        </div>}
         {running && (
           <div className="run-status" role="status">
             <span className="working-dot" />
@@ -430,35 +409,15 @@ export default function CouncilResult({
               role="tablist"
               aria-label="Council outputs"
             >
-              {[
-                [
-                  "final",
-                  reality
-                    ? "Decision update"
-                    : stress
-                      ? "Revised answer"
-                      : "Synthesis",
-                  Boolean(stage3),
-                ],
-                [
-                  "answers",
-                  reality
-                    ? "Evidence assessments"
-                    : stress
-                      ? "Objections"
-                      : "Expert answers",
-                  stage1.length > 0,
-                ],
-                [
-                  "reviews",
-                  stress ? "Expert exchange" : "Peer review",
-                  stress ? stage1.length > 0 : stage2.length > 0,
-                ],
-              ].map(([id, name, enabled]) => (
+              {outputTabs.map(({ id, name, enabled }) => (
                 <button
                   key={id}
                   role="tab"
+                  id={`${outputId}-tab-${id}`}
+                  aria-controls={`${outputId}-panel-${id}`}
                   aria-selected={resolvedView === id}
+                  tabIndex={resolvedView === id ? 0 : -1}
+                  onKeyDown={(event) => navigateTabs(event, id)}
                   disabled={!enabled}
                   className={resolvedView === id ? "active" : ""}
                   onClick={() => setView(id)}
@@ -469,178 +428,181 @@ export default function CouncilResult({
                 </button>
               ))}
             </div>
-            {resolvedView === "final" && stage3 && (
-              <div className="final-answer">
-                <div className="answer-byline">
-                  <span className="eyebrow">
-                    {reality
-                      ? "REALITY CHECK"
-                      : stress
-                        ? "STRESS-TESTED RECOMMENDATION"
-                        : "COUNCIL SYNTHESIS"}
-                  </span>
-                  <span>
-                    <ModelMark model={stage3.model} small />
-                    {modelName(stage3.model)}
-                    <span className="chairman-tag">Chairman</span>
-                  </span>
+            <div className="result-panel" role="tabpanel" id={`${outputId}-panel-final`} aria-labelledby={`${outputId}-tab-final`} hidden={resolvedView !== "final"} tabIndex={0}>
+              {resolvedView === "final" && stage3 && (
+                <div className="final-answer">
+                  <div className="answer-byline">
+                    <span className="eyebrow">
+                      {reality
+                        ? "REALITY CHECK"
+                        : stress
+                          ? "STRESS-TESTED RECOMMENDATION"
+                          : "YOUR ANSWER"}
+                    </span>
+                    <span>
+                      <ModelMark model={stage3.model} small />
+                      {modelName(stage3.model)}
+
+                    </span>
+                  </div>
+                  <Markdown>{stage3.response}</Markdown>
+                  <div className="answer-footer">
+                    <CopyButton text={stage3.response} onError={onError} />
+                    <span>
+                      {stress
+                        ? `${stage1.length} objections · ${stage2.length} replies`
+                        : `Considered ${stage1.length} answers · ${stage2.length} reviews`}
+                    </span>
+                  </div>
                 </div>
-                <Markdown>{stage3.response}</Markdown>
-                <div className="answer-footer">
-                  <CopyButton text={stage3.response} onError={onError} />
-                  <span>
-                    {stress
-                      ? `${stage1.length} objections · ${stage2.length} replies`
-                      : `Considered ${stage1.length} answers · ${stage2.length} reviews`}
-                  </span>
+              )}
+            </div>
+            <div className="result-panel" role="tabpanel" id={`${outputId}-panel-answers`} aria-labelledby={`${outputId}-tab-answers`} hidden={resolvedView !== "answers"} tabIndex={0}>
+              {resolvedView === "answers" && (
+                <div className="answers-view">
+                  <div className="answer-controls">
+                    <div className="model-selectors">
+                      {stage1.map((answer, index) => (
+                        <button
+                          key={answer.model}
+                          className={selected === index ? "selected" : ""}
+                          onClick={() => setSelected(index)}
+                        >
+                          <ModelMark model={answer.model} small />
+                          {modelName(answer.model)}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      className={`icon-button ${compare ? "selected" : ""}`}
+                      title={compare ? "Read one answer" : "Compare all answers"}
+                      aria-label={
+                        compare ? "Read one answer" : "Compare all answers"
+                      }
+                      onClick={() => setCompare(!compare)}
+                    >
+                      {compare ? <List size={17} /> : <Columns2 size={17} />}
+                    </button>
+                  </div>
+                  <div className={compare ? "comparison-grid" : ""}>
+                    {(compare ? stage1 : current ? [current] : []).map(
+                      (answer) => (
+                        <article className="individual-answer" key={answer.model}>
+                          <div className="answer-byline">
+                            <span>
+                              <ModelMark model={answer.model} small />
+                              <strong>{modelName(answer.model)}</strong>
+                            </span>
+                            <span className="subtle">{perspectiveName(answer.model)}</span>
+                          </div>
+                          <Markdown>{answer.response}</Markdown>
+                          {answer.expert && (
+                            <details className="generation-details">
+                              <summary>Personality & generation settings</summary>
+                              <dl>
+                                <div>
+                                  <dt>Local model</dt>
+                                  <dd>{answer.expert.model}</dd>
+                                </div>
+                                <div>
+                                  <dt>Temperature</dt>
+                                  <dd>{answer.expert.temperature}</dd>
+                                </div>
+                                <div>
+                                  <dt>Top-p</dt>
+                                  <dd>{answer.expert.top_p}</dd>
+                                </div>
+                                <div>
+                                  <dt>Sampling seed</dt>
+                                  <dd>{answer.expert.seed}</dd>
+                                </div>
+                              </dl>
+                              <p>{answer.expert.system_prompt}</p>
+                            </details>
+                          )}
+                          <CopyButton text={answer.response} onError={onError} />
+                        </article>
+                      ),
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-            {resolvedView === "answers" && (
-              <div className="answers-view">
-                <div className="answer-controls">
+              )}
+            </div>
+            <div className="result-panel" role="tabpanel" id={`${outputId}-panel-reviews`} aria-labelledby={`${outputId}-tab-reviews`} hidden={resolvedView !== "reviews"} tabIndex={0}>
+              {resolvedView === "reviews" && stress && (
+                <Exchange objections={stage1} replies={stage2} />
+              )}
+              {resolvedView === "reviews" && !stress && (
+                <div className="reviews-view">
+                  {rankings.length > 0 && (
+                    <div className="ranking-summary">
+                      <div className="ranking-intro">
+                        <Trophy size={19} />
+                        <div>
+                          <strong>How the answers ranked</strong>
+                          <p>
+                            Average position across peer reviews. Lower is better.
+                          </p>
+                        </div>
+                      </div>
+                      {rankings.map((rank, index) => (
+                        <div className="rank-row" key={rank.model}>
+                          <span className="rank-position">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <ModelMark model={rank.model} small />
+                          <span>{modelName(rank.model)}</span>
+                          <div className="rank-bar">
+                            <span
+                              style={{
+                                width: `${Math.max(8, 100 * (1 - (rank.average_rank - 1) / Math.max(stage1.length, 1)))}%`,
+                              }}
+                            />
+                          </div>
+                          <strong>{rank.average_rank.toFixed(1)}</strong>
+                          <span className="rank-votes">
+                            {rank.rankings_count} reviews
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="review-note">
+                    Experts saw anonymous labels, not personality names. These are
+                    comparative opinions, not verified accuracy scores.
+                  </p>
                   <div className="model-selectors">
-                    {stage1.map((answer, index) => (
+                    {stage2.map((item, index) => (
                       <button
-                        key={answer.model}
-                        className={selected === index ? "selected" : ""}
-                        onClick={() => setSelected(index)}
+                        key={item.model}
+                        className={reviewIndex === index ? "selected" : ""}
+                        onClick={() => setReviewIndex(index)}
                       >
-                        <ModelMark model={answer.model} small />
-                        {modelName(answer.model)}
+                        <ModelMark model={item.model} small />
+                        {modelName(item.model)}
+                        <ArrowUpRight size={13} />
                       </button>
                     ))}
                   </div>
-                  <button
-                    className={`icon-button ${compare ? "selected" : ""}`}
-                    title={compare ? "Read one answer" : "Compare all answers"}
-                    aria-label={
-                      compare ? "Read one answer" : "Compare all answers"
-                    }
-                    onClick={() => setCompare(!compare)}
-                  >
-                    {compare ? <List size={17} /> : <Columns2 size={17} />}
-                  </button>
-                </div>
-                <div className={compare ? "comparison-grid" : ""}>
-                  {(compare ? stage1 : current ? [current] : []).map(
-                    (answer) => (
-                      <article className="individual-answer" key={answer.model}>
-                        <div className="answer-byline">
-                          <span>
-                            <ModelMark model={answer.model} small />
-                            <strong>{modelName(answer.model)}</strong>
-                          </span>
-                          <span className="subtle">
-                            {answer.expert?.model ||
-                              perspectiveName(answer.model)}
-                          </span>
-                        </div>
-                        <Markdown>{answer.response}</Markdown>
-                        {answer.expert && (
-                          <details className="generation-details">
-                            <summary>Personality & generation settings</summary>
-                            <dl>
-                              <div>
-                                <dt>Local model</dt>
-                                <dd>{answer.expert.model}</dd>
-                              </div>
-                              <div>
-                                <dt>Temperature</dt>
-                                <dd>{answer.expert.temperature}</dd>
-                              </div>
-                              <div>
-                                <dt>Top-p</dt>
-                                <dd>{answer.expert.top_p}</dd>
-                              </div>
-                              <div>
-                                <dt>Sampling seed</dt>
-                                <dd>{answer.expert.seed}</dd>
-                              </div>
-                            </dl>
-                            <p>{answer.expert.system_prompt}</p>
-                          </details>
+                  {review && (
+                    <>
+                      <div className="anonymous-key">
+                        {Object.entries(metadata.label_to_model || {}).map(
+                          ([label, model]) => (
+                            <span key={label}>
+                              {label}
+                              <span>→</span>
+                              {modelName(model)}
+                            </span>
+                          ),
                         )}
-                        <CopyButton text={answer.response} onError={onError} />
-                      </article>
-                    ),
+                      </div>
+                      <Markdown>{review.ranking}</Markdown>
+                    </>
                   )}
                 </div>
-              </div>
-            )}
-            {resolvedView === "reviews" && stress && (
-              <Exchange objections={stage1} replies={stage2} />
-            )}
-            {resolvedView === "reviews" && !stress && (
-              <div className="reviews-view">
-                {rankings.length > 0 && (
-                  <div className="ranking-summary">
-                    <div className="ranking-intro">
-                      <Trophy size={19} />
-                      <div>
-                        <strong>How the answers ranked</strong>
-                        <p>
-                          Average position across peer reviews. Lower is better.
-                        </p>
-                      </div>
-                    </div>
-                    {rankings.map((rank, index) => (
-                      <div className="rank-row" key={rank.model}>
-                        <span className="rank-position">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                        <ModelMark model={rank.model} small />
-                        <span>{modelName(rank.model)}</span>
-                        <div className="rank-bar">
-                          <span
-                            style={{
-                              width: `${Math.max(8, 100 * (1 - (rank.average_rank - 1) / Math.max(stage1.length, 1)))}%`,
-                            }}
-                          />
-                        </div>
-                        <strong>{rank.average_rank.toFixed(1)}</strong>
-                        <span className="rank-votes">
-                          {rank.rankings_count} reviews
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <p className="review-note">
-                  Experts saw anonymous labels, not personality names. These are
-                  comparative opinions, not verified accuracy scores.
-                </p>
-                <div className="model-selectors">
-                  {stage2.map((item, index) => (
-                    <button
-                      key={item.model}
-                      className={reviewIndex === index ? "selected" : ""}
-                      onClick={() => setReviewIndex(index)}
-                    >
-                      <ModelMark model={item.model} small />
-                      {modelName(item.model)}
-                      <ArrowUpRight size={13} />
-                    </button>
-                  ))}
-                </div>
-                {review && (
-                  <>
-                    <div className="anonymous-key">
-                      {Object.entries(metadata.label_to_model || {}).map(
-                        ([label, model]) => (
-                          <span key={label}>
-                            {label}
-                            <span>→</span>
-                            {modelName(model)}
-                          </span>
-                        ),
-                      )}
-                    </div>
-                    <Markdown>{review.ranking}</Markdown>
-                  </>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </>
         )}
         {stage3 &&
@@ -700,5 +662,6 @@ export default function CouncilResult({
         )}
       </section>
     </EvidenceContext.Provider>
+    </RegionScope>
   );
 }

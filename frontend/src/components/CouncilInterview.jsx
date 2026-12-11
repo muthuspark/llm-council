@@ -1,3 +1,5 @@
+import { Region } from "./Region";
+import { readStoredItem, writeStoredItem } from "../storage";
 import { useState } from "react";
 import { modelName } from "../models";
 
@@ -23,7 +25,7 @@ export default function CouncilInterview({ record, busy, canRun, onRun }) {
   const key = `council.interview.${record.id}`;
   const [answers, setAnswers] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem(key)) || Object.fromEntries(record.questions.filter((q) => "answer" in q).map((q) => [q.id, q.answer]));
+      return JSON.parse(readStoredItem(key)) || Object.fromEntries(record.questions.filter((q) => "answer" in q).map((q) => [q.id, q.answer]));
     } catch { return {}; }
   });
   const [error, setError] = useState("");
@@ -32,7 +34,7 @@ export default function CouncilInterview({ record, busy, canRun, onRun }) {
   function update(id, value) {
     const next = { ...answers, [id]: value };
     setAnswers(next);
-    localStorage.setItem(key, JSON.stringify(next));
+    writeStoredItem(key, JSON.stringify(next));
   }
   async function submit(event) {
     event.preventDefault();
@@ -43,7 +45,7 @@ export default function CouncilInterview({ record, busy, canRun, onRun }) {
     finally { setWorking(false); }
   }
   return (
-    <section className="council-interview" aria-label="Council interview">
+    <Region className="council-interview" label="Council interview">
       <span className="eyebrow">COUNCIL INTERVIEW</span>
       <h2>What could change the advice?</h2>
       <p className="interview-question">{record.content}</p>
@@ -74,6 +76,6 @@ export default function CouncilInterview({ record, busy, canRun, onRun }) {
         </button>
         <p className="interview-note">Uses the original question and brief above with your current council settings. To change the question or refresh changed evidence, edit the composer and choose Interview first again.</p>
       </form>
-    </section>
+    </Region>
   );
 }

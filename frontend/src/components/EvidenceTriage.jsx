@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { evaluateDecision } from "../decision";
@@ -152,6 +153,7 @@ export default function EvidenceTriage({
   sources = [],
   busy,
   onSaved,
+  initialOpen = false,
 }) {
   const { baseline, cells } = useMemo(
     () => evidenceTriage(brief, assessments, failed),
@@ -163,7 +165,7 @@ export default function EvidenceTriage({
     (value) => validAssumptions(brief, value),
   );
   const [selectedKey, setSelectedKey] = useState(null);
-  const [open, setOpen] = useState(Object.keys(overrides).length > 0);
+  const [open, setOpen] = useState(initialOpen || Object.keys(overrides).length > 0);
   const selected = cells.find((c) => c.key === selectedKey) || cells[0];
   const weights = brief.criteria.map((c) => c.weight);
   const scenario = evaluateDecision(
@@ -218,10 +220,11 @@ export default function EvidenceTriage({
     </button>
   );
   return (
-    <section className="evidence-triage" aria-label="Evidence Triage">
+    <Region className="evidence-triage" label="Evidence Triage">
       <button
         className="secondary-button"
         aria-expanded={open}
+        autoFocus={initialOpen}
         onClick={() => setOpen(!open)}
       >
         Find the assumptions that could change this decision
@@ -370,10 +373,10 @@ export default function EvidenceTriage({
               view.
             </p>
             {active.length > 0 && (
-              <div
+              <Region as="div"
                 className="revision-table-scroll"
                 role="region"
-                aria-label="Saved and hypothetical fit"
+                label="Saved and hypothetical fit"
                 tabIndex={0}
               >
                 <table className="revision-table">
@@ -411,7 +414,7 @@ export default function EvidenceTriage({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </Region>
             )}
             {active.length > 0 && (
               <ul>
@@ -457,6 +460,6 @@ export default function EvidenceTriage({
           </p>
         </>
       )}
-    </section>
+    </Region>
   );
 }

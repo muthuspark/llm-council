@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import ExperimentPlanner from "./ExperimentPlanner";
 import { analyzeStakes, stakesError } from "../forecastDecision";
@@ -32,7 +33,7 @@ export default function ForecastDecision({ record, conversationId, busy, onSaved
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a"); a.href = url; a.download = `council-stakes-${record.id}.json`; a.click(); URL.revokeObjectURL(url);
   }
-  return <section className="forecast-decision" aria-label="Forecast Decision Lab">
+  return <Region className="forecast-decision" label="Forecast Decision Lab">
     <button className="secondary-button" aria-expanded={open} onClick={() => setOpen(!open)}>Turn this forecast into a decision</button>
     {open && <>
       <h4>What would you do differently?</h4>
@@ -57,12 +58,12 @@ export default function ForecastDecision({ record, conversationId, busy, onSaved
         <p><strong>Your prediction favors: {names(result.personal.winners)}</strong> · Expected payoff: {number(result.personal.best)} {result.unit}.</p>
         <p>{result.coverage}/{result.total} expert estimates available. {result.pool ? `Pool favors: ${names(result.pool.winners)}.` : "No expert pool available; your prediction still works."}</p>
         {!!result.experts.length && <p>{result.shared.length ? `Best under every available expert: ${names(result.shared)}.` : "Expert disagreement changes the preferred choice. Inspect the individual predictions below."} Agreement is conditional on your payoffs, not proof of the best action. Missing experts are excluded.</p>}
-        <div className="decision-table-scroll" role="region" aria-label="Expected payoff comparison" tabIndex={0}>
+        <Region as="div" className="decision-table-scroll" role="region" label="Expected payoff comparison" tabIndex={0}>
           <table><thead><tr><th>Prediction</th><th>Event chance</th>{result.options.map((o, i) => <th key={i}>{o.name}</th>)}<th>Best choice (ties shown)</th><th>Perfect information value, at most</th></tr></thead>
             <tbody>{[result.personal, ...(result.pool ? [result.pool] : []), ...result.experts].map(v => <tr key={v.id}>
               <th>{v.name}</th><td>{pct(v.probability)}</td>{v.values.map((n, i) => <td key={i}>{number(n)}</td>)}<td>{names(v.winners)}</td><td>{number(v.information_value)}</td>
             </tr>)}</tbody></table>
-        </div>
+        </Region>
         <p className="reality-hint">All payoffs and information values use {result.unit}. Pool = unweighted mean of available estimates; correlated experts can share errors. Scroll the table to compare all options.</p>
         <h4>When would the decision change?</h4>
         {result.thresholds.length ? <ul>{result.thresholds.map((t, i) => <li key={i}>At {pct(t.probability)}: {names(t.winners)} tie for best.</li>)}</ul> : <p>No interior switching threshold. The same options are best throughout 0–100%.</p>}
@@ -78,5 +79,5 @@ export default function ForecastDecision({ record, conversationId, busy, onSaved
       </>}
       <ExperimentPlanner record={record} conversationId={conversationId} stakes={result} payoffDraft={draft} busy={busy} onSaved={onSaved} />
     </>}
-  </section>;
+  </Region>;
 }

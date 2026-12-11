@@ -19,14 +19,14 @@ test.beforeEach(async ({ page }) => {
 async function create(page) {
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Should we reserve capacity if demand grows?");
   await page.getByRole("button", { name: "Send question to council", exact: true }).click();
-  const panel = page.getByRole("region", { name: "Prospective forecasts", exact: true }).first();
+  const panel = page.getByRole("region", { name: /^Prospective forecasts(?:, .+)?$/ }).first();
   await panel.getByRole("button", { name: "Lock a prediction", exact: true }).click();
   await panel.getByLabel("What future event are you predicting?", { exact: true }).fill("Demand grows by twenty percent");
   await panel.getByLabel("Exactly what would count as happened?", { exact: true }).fill("Annual demand exceeds last year by twenty percent in our orders log.");
   await panel.getByLabel("Resolution deadline (UTC)", { exact: true }).fill("2099-01-01");
   await panel.getByLabel("Your probability (%)", { exact: true }).fill("60");
   await panel.getByRole("button", { name: "Save locked forecast", exact: true }).click();
-  const lab = panel.getByRole("region", { name: "Forecast Decision Lab", exact: true });
+  const lab = panel.getByRole("region", { name: /^Forecast Decision Lab(?:, .+)?$/ });
   await lab.getByRole("button", { name: "Turn this forecast into a decision", exact: true }).click();
   return { panel, lab };
 }
@@ -40,7 +40,7 @@ async function fill(lab) {
 }
 async function plan(lab) {
   await lab.getByRole("button", { name: "Is a test worth running?", exact: true }).click();
-  const planner = lab.getByRole("region", { name: "Experiment planner", exact: true });
+  const planner = lab.getByRole("region", { name: /^Experiment planner(?:, .+)?$/ });
   await planner.getByLabel("Test name", { exact: true }).fill("Demand survey");
   await planner.getByLabel("What counts as a positive test result?", { exact: true }).fill("At least 40% of respondents intend to order.");
   await planner.getByLabel("Positive result when event happens (%)", { exact: true }).fill("80");
@@ -63,14 +63,14 @@ test("council to experiment, branch actions, independent priors, offline reload 
   const { panel, lab } = await create(page); await fill(lab);
   const planner = await plan(lab);
   await expect(planner.getByRole("status")).toContainText("Positive modeled net value: 15");
-  const actions = planner.getByRole("region", { name: "Test result actions: Your locked prediction", exact: true });
+  const actions = planner.getByRole("region", { name: /^Test result actions: Your locked prediction, / });
   await expect(actions.getByRole("row").nth(1)).toContainText("85.714286%Reserve");
   await expect(actions.getByRole("row").nth(2)).toContainText("27.272727%Wait");
   await panel.getByRole("button", { name: "Ask experts for forecasts", exact: true }).click();
   await expect(panel.getByText(/4\/4 estimates available/)).toBeVisible();
   await lab.getByRole("button", { name: "Turn this forecast into a decision", exact: true }).click();
   await planner.getByRole("button", { name: "Is a test worth running?", exact: true }).click();
-  await expect(planner.getByRole("region", { name: "Test value by prediction", exact: true })).toContainText("Analyst");
+  await expect(planner.getByRole("region", { name: /^Test value by prediction(?:, .+)?$/ })).toContainText("Analyst");
   const id = await page.evaluate(() => JSON.parse(localStorage.getItem("council.selected")));
   const before = await (await fetch(`${base}/api/conversations/${id}`)).json();
   await configure({ offline: true }); await page.reload();
@@ -169,10 +169,10 @@ test("historical planning retains priors and another forecast receives an indepe
   await panel.getByLabel("Exactly what would count as happened?", { exact: true }).fill("Next year's annual orders grow by twenty percent.");
   await panel.getByLabel("Resolution deadline (UTC)", { exact: true }).fill("2099-12-31");
   await panel.getByRole("button", { name: "Save locked forecast", exact: true }).click();
-  const second = panel.getByRole("region", { name: "Forecast Decision Lab", exact: true }).last();
+  const second = panel.getByRole("region", { name: /^Forecast Decision Lab(?:, .+)?$/ }).last();
   await second.getByRole("button", { name: "Turn this forecast into a decision", exact: true }).click();
   await fill(second);
-  const secondPlan = second.getByRole("region", { name: "Experiment planner", exact: true });
+  const secondPlan = second.getByRole("region", { name: /^Experiment planner(?:, .+)?$/ });
   await secondPlan.getByRole("button", { name: "Is a test worth running?", exact: true }).click();
   await expect(secondPlan.getByLabel("Test name", { exact: true })).toHaveValue("");
   await expect(planner.first().getByLabel("Test name", { exact: true })).toHaveValue("Demand survey");

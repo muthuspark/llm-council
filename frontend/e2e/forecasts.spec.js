@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 async function start(page) {
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Should we run a five-user pilot?");
   await page.getByRole("button", { name: "Send question to council" }).click();
-  const panel = page.getByRole("region", { name: "Prospective forecasts", exact: true }).first();
+  const panel = page.getByRole("region", { name: /^Prospective forecasts(?:, .+)?$/ }).first();
   await panel.getByRole("button", { name: "Lock a prediction", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Save locked forecast", exact: true })).toBeDisabled();
   await panel.getByLabel("What future event are you predicting?", { exact: true }).fill("The pilot succeeds");
@@ -69,8 +70,9 @@ test("locked personal forecast, blind experts, outcome scores, ledger, export an
   await expect(panel.getByLabel("Observed outcome", { exact: true })).toHaveValue("yes");
   await panel.getByRole("button", { name: "Save final resolution", exact: true }).click();
   await expect(panel.getByText("Your Brier error: 0.073 · Pool: 0.250", { exact: true })).toBeVisible();
-  const ledger = page.getByRole("region", { name: "Forecast ledger", exact: true });
-  await ledger.getByRole("button", { name: "Forecast ledger", exact: true }).click();
+  const ledger = page.getByRole("region", { name: /^Forecast ledger(?:, .+)?$/ });
+  await openOptions(page);
+  await ledger.getByRole("button", { name: /^Forecast ledger(?:, .+)?$/ }).click();
   await expect(ledger.getByText(/1 matched resolved events/)).toBeVisible();
   await ledger.getByLabel("Show forecasts", { exact: true }).selectOption("resolved");
   await page.getByRole("button", { name: /New conversation/ }).click();
@@ -139,9 +141,10 @@ test("invalid deadlines, lost responses, offline saving, partial experts and amb
   await first.getByLabel("What happened, and what supports this outcome?", { exact: true }).fill("The completion log was lost. We cannot resolve the criterion.");
   await first.getByRole("button", { name: "Save final resolution", exact: true }).click();
   await expect(first.getByText("Outcome: Unresolvable (excluded from scores)", { exact: true })).toBeVisible();
-  const ledger = page.getByRole("region", { name: "Forecast ledger", exact: true });
+  const ledger = page.getByRole("region", { name: /^Forecast ledger(?:, .+)?$/ });
   await page.route("**/api/forecasts", route => route.fulfill({ json: { bad: true } }));
-  await ledger.getByRole("button", { name: "Forecast ledger", exact: true }).click();
+  await openOptions(page);
+  await ledger.getByRole("button", { name: /^Forecast ledger(?:, .+)?$/ }).click();
   await expect(ledger.getByRole("alert")).toContainText("Could not read forecasts");
   await page.unroute("**/api/forecasts");
   await page.route("**/api/forecasts", route => route.fulfill({ json: { today: "2099-01-01", items: [{ id: "broken" }], summary: {} } }));

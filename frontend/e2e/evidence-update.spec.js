@@ -19,14 +19,14 @@ test.beforeEach(async ({ page }) => {
 async function create(page) {
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Should we reserve capacity if demand grows?");
   await page.getByRole("button", { name: "Send question to council", exact: true }).click();
-  const panel = page.getByRole("region", { name: "Prospective forecasts", exact: true }).first();
+  const panel = page.getByRole("region", { name: /^Prospective forecasts(?:, .+)?$/ }).first();
   await panel.getByRole("button", { name: "Lock a prediction", exact: true }).click();
   await panel.getByLabel("What future event are you predicting?", { exact: true }).fill("Demand grows by twenty percent");
   await panel.getByLabel("Exactly what would count as happened?", { exact: true }).fill("Annual demand exceeds last year by twenty percent in our orders log.");
   await panel.getByLabel("Resolution deadline (UTC)", { exact: true }).fill("2099-01-01");
   await panel.getByLabel("Your probability (%)", { exact: true }).fill("60");
   await panel.getByRole("button", { name: "Save locked forecast", exact: true }).click();
-  const lab = panel.getByRole("region", { name: "Forecast Decision Lab", exact: true });
+  const lab = panel.getByRole("region", { name: /^Forecast Decision Lab(?:, .+)?$/ });
   await lab.getByRole("button", { name: "Turn this forecast into a decision", exact: true }).click();
   return { panel, lab };
 }
@@ -40,7 +40,7 @@ async function fill(lab) {
 }
 async function plan(lab) {
   await lab.getByRole("button", { name: "Is a test worth running?", exact: true }).click();
-  const planner = lab.getByRole("region", { name: "Experiment planner", exact: true });
+  const planner = lab.getByRole("region", { name: /^Experiment planner(?:, .+)?$/ });
   await planner.getByLabel("Test name", { exact: true }).fill("Demand survey");
   await planner.getByLabel("What counts as a positive test result?", { exact: true }).fill("At least 40% of respondents intend to order.");
   await planner.getByLabel("Positive result when event happens (%)", { exact: true }).fill("80");
@@ -62,8 +62,8 @@ async function prepare(page, { experts = true, partial = false, impossible = fal
     await planner.getByLabel("Positive result when event does not happen (%)", { exact: true }).fill("0");
   }
   await planner.getByRole("button", { name: "Run this test and track the decision", exact: true }).click();
-  const lock = planner.getByRole("region", { name: "Lock evidence plan", exact: true });
-  const record = panel.getByRole("region", { name: "Evidence-to-Decision", exact: true });
+  const lock = planner.getByRole("region", { name: /^Lock evidence plan(?:, .+)?$/ });
+  const record = panel.getByRole("region", { name: /^Evidence-to-Decision(?:, .+)?$/ });
   return { panel, lab, planner, lock, record };
 }
 async function lockPlan(lock) {
@@ -99,7 +99,7 @@ test("complete council to frozen test to changed action, offline reload, export 
   await configure({ offline: true });
   await record.getByRole("button", { name: "Save result and update decision", exact: true }).click();
   await expect(record.getByRole("status")).toContainText("Best action changes: Reserve → Wait");
-  const table = record.getByRole("region", { name: "Observed evidence decision changes", exact: true });
+  const table = record.getByRole("region", { name: /^Observed evidence decision changes(?:, .+)?$/ });
   await expect(table.getByRole("row").nth(1)).toContainText("27.272727%");
   await expect(table).toContainText("Analyst");
   const pending = page.waitForEvent("download");
@@ -166,7 +166,7 @@ test("save failures and malformed responses retain drafts; stale updates conflic
 test("impossible signals exclude missing experts and do not invent posteriors", async ({ page }) => {
   const { lock, record } = await prepare(page, { partial: true, impossible: true });
   await lockPlan(lock); await observe(record, "positive");
-  await expect(record.getByRole("region", { name: "Observed evidence decision changes", exact: true })).toContainText("Impossible under frozen assumptions");
+  await expect(record.getByRole("region", { name: /^Observed evidence decision changes(?:, .+)?$/ })).toContainText("Impossible under frozen assumptions");
   await expect(record.getByRole("status")).toContainText("no posterior can be calculated");
   const data = await saved(page);
   expect(data.forecasts[0].evidence_update.baseline.coverage).toBe(3);
@@ -176,7 +176,7 @@ test("inconclusive evidence remains unupdated", async ({ page }) => {
   const { lock, record } = await prepare(page, { experts: false });
   await lockPlan(lock); await observe(record, "inconclusive");
   await expect(record.getByRole("status")).toContainText("no probability update");
-  await expect(record.getByRole("region", { name: "Observed evidence decision changes", exact: true })).toContainText("Not updated");
+  await expect(record.getByRole("region", { name: /^Observed evidence decision changes(?:, .+)?$/ })).toContainText("Not updated");
 });
 test("late evidence is rejected without losing report; resolved plans remain inspectable", async ({ page }) => {
   const { lock, record, panel } = await prepare(page, { experts: false }); await lockPlan(lock);

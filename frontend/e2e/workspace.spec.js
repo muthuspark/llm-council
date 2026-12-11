@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 
 const models = ["analyst", "skeptic"];
@@ -180,7 +181,7 @@ test("complete research workflow, comparison, follow-up, export, rename, delete"
   await expect(
     page.getByRole("heading", { name: "A considered next step" }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Expert answers" }).click();
+  await page.getByRole("tab", { name: "Perspectives" }).click();
   await expect(
     page.getByRole("heading", { name: "Analyst perspective" }),
   ).toBeVisible();
@@ -189,12 +190,12 @@ test("complete research workflow, comparison, follow-up, export, rename, delete"
     page.getByRole("heading", { name: "Skeptic perspective" }),
   ).toBeVisible();
   await expect(page.locator(".prose table")).toBeVisible();
-  await page.getByRole("tab", { name: "Peer review" }).click();
+  await page.getByRole("tab", { name: "How they compared" }).click();
   await expect(page.getByText("How the answers ranked")).toBeVisible();
   await expect(
     page.getByText("These are comparative opinions", { exact: false }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Synthesis", exact: true }).click();
+  await page.getByRole("tab", { name: "Answer", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Ask a follow-up question" })
     .fill("What should success look like?");
@@ -251,7 +252,7 @@ test("phone navigation, model selection, themes, and viewport edges", async ({
     ),
   ).toBeTruthy();
   await page
-    .getByRole("button", { name: "Configure council", exact: true })
+    .getByRole("button", { name: "Settings", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Your council" }),
@@ -303,6 +304,7 @@ test("personality and local model edits are used in generation", async ({
 }) => {
   const requests = await mockBackend(page);
   await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const analyst = page.locator(".expert-card").first();
   await analyst.getByText("Personality & model", { exact: true }).click();
   await page
@@ -357,8 +359,7 @@ test("stress test: constraint, exchange, original, reload, export and follow-up"
     .getByRole("button", { name: "Run stress test", exact: true })
     .click();
   const result = page.getByRole("region", {
-    name: "Council stress test",
-    exact: true,
+    name: /^Council stress test, answer \d+$/,
   });
   await expect(
     result.getByRole("heading", {
@@ -441,8 +442,7 @@ test("phone stress test supports an open challenge and missing replies", async (
     .getByRole("button", { name: "Run stress test", exact: true })
     .click();
   const result = page.getByRole("region", {
-    name: "Council stress test",
-    exact: true,
+    name: /^Council stress test, answer \d+$/,
   });
   await expect(
     result.getByText("could not reply", { exact: false }),
@@ -460,4 +460,115 @@ test("phone stress test supports an open challenge and missing replies", async (
       ),
     ).toBeTruthy();
   }
+});
+
+test("browser storage failure retains edits and retries persistence without interrupting the workspace", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await mockBackend(page);
+  await page.addInitScript(() => {
+    window.failBrowserStorage = true;
+    const write = Storage.prototype.setItem;
+    const remove = Storage.prototype.removeItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (window.failBrowserStorage) throw new DOMException("Storage full", "QuotaExceededError");
+      return write.call(this, key, value);
+    };
+    Storage.prototype.removeItem = function (key) {
+      if (window.failBrowserStorage) throw new DOMException("Storage blocked", "SecurityError");
+      return remove.call(this, key);
+    };
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const notice = page.locator(".storage-notice");
+  await expect(notice).toContainText("Browser storage is unavailable");
+  await page.locator("#composer").fill("Keep this unsent question");
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.getByRole("button", { name: "Retry browser storage" }).click();
+  await expect(notice).toBeVisible();
+  await page.evaluate(() => { window.failBrowserStorage = false; });
+  await page.getByRole("button", { name: "Retry browser storage" }).click();
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("council.draft")))).toBe("Keep this unsent question");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("council.theme")))).toBe("dark");
+  // Server-backed work remains usable even if browser persistence fails again.
+  await page.evaluate(() => { window.failBrowserStorage = true; });
+  await page.getByRole("button", { name: "Send question to council" }).click();
+  await expect(page.getByRole("heading", { name: "A considered next step" })).toBeVisible();
+  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await expect(page.locator(".welcome")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("blocked storage reads and writes still allow startup and evidence drafting", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await mockBackend(page);
+  await page.addInitScript(() => {
+    for (const method of ["getItem", "setItem", "removeItem"]) {
+      Storage.prototype[method] = () => { throw new DOMException("Storage blocked", "SecurityError"); };
+    }
+  });
+  await page.goto("/");
+  await expect(page.locator(".welcome")).toBeVisible();
+  await expect(page.locator("#composer")).toBeEnabled();
+  await expect(page.locator(".storage-notice")).toBeVisible();
+  await openOptions(page);
+  await page.getByText("Evidence brief", { exact: false }).first().click();
+  await page.getByLabel("Source name", { exact: true }).fill("Audit source");
+  await page.getByLabel("Source text", { exact: true }).fill("Evidence can still be edited in this tab.");
+  await expect(page.getByLabel("Source text", { exact: true })).toHaveValue("Evidence can still be edited in this tab.");
+  expect(errors).toEqual([]);
+});
+
+test("output tabs support keyboard navigation, named panels, and unique answer landmarks", async ({ page }) => {
+  await mockBackend(page);
+  await ask(page);
+  await page.locator("#composer").fill("What evidence should we collect?");
+  await page.getByRole("button", { name: "Send question to council" }).click();
+  const first = page.getByRole("region", { name: "Council response, answer 1", exact: true });
+  await expect(page.getByRole("region", { name: "Council response, answer 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A better decision");
+  const regionNames = await page.getByRole("region").evaluateAll(elements => elements.map(element => element.getAttribute("aria-label")));
+  expect(new Set(regionNames).size).toBe(regionNames.length);
+  const final = first.getByRole("tab", { name: "Answer", exact: true });
+  const answers = first.getByRole("tab", { name: /Perspectives/ });
+  const reviews = first.getByRole("tab", { name: /How they compared/ });
+  await final.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(answers).toBeFocused();
+  await expect(answers).toHaveAttribute("aria-selected", "true");
+  await expect(final).toHaveAttribute("tabindex", "-1");
+  const panel = first.getByRole("tabpanel", { name: /Perspectives/ });
+  await expect(panel).toHaveAttribute("id", await answers.getAttribute("aria-controls"));
+  await page.keyboard.press("Tab");
+  await expect(panel).toBeFocused();
+  await answers.focus();
+  await page.keyboard.press("End");
+  await expect(reviews).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(final).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(reviews).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(final).toBeFocused();
+  await expect(first.getByRole("tabpanel", { name: "Answer", exact: true })).toBeVisible();
+});
+
+test("simple arrival keeps one question action and reveals advanced tools on request", async ({ page }) => {
+  await mockBackend(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "What’s on your mind?" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Council configuration" })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Compare options", exact: true })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Forecast ledger", exact: true })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Send question to council" })).toHaveText("Ask");
+  await openOptions(page);
+  await expect(page.getByRole("button", { name: "Compare options", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Compare options", exact: true }).click();
+  await expect(page.getByLabel("Option 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Include Analyst" })).toBeVisible();
+  await expect(page.locator(".expert-parameters").first()).not.toBeVisible();
 });

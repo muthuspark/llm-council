@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 async function create(page, { minimum = false, four = false } = {}) {
+  await openOptions(page);
   await page.getByRole("button", { name: "Compare options", exact: true }).click();
   const options = four ? ["Keep current tool", "Build in-house", "Hybrid pilot", "Legacy rebuild"] : ["Keep current tool", "Build in-house"];
   for (let i = 0; i < options.length; i++) {
@@ -28,7 +30,7 @@ async function create(page, { minimum = false, four = false } = {}) {
   if (minimum) await page.getByLabel("Required minimum for criterion 1", { exact: true }).selectOption("4");
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Compare a cheap rigid tool, expensive flexible build, balanced hybrid pilot, and inferior legacy rebuild. Evaluate affordability and flexibility.");
   await page.getByRole("button", { name: "Send question to council" }).click();
-  const alignment = page.getByRole("region", { name: "Decision Alignment", exact: true }).first();
+  const alignment = page.getByRole("region", { name: /^Decision Alignment(?:, .+)?$/ }).first();
   await alignment.getByRole("button", { name: "Align stakeholder priorities" }).click();
   await alignment.getByLabel("Stakeholder 1 name").fill("Finance");
   await alignment.getByLabel("Stakeholder 2 name").fill("Product");
@@ -48,7 +50,7 @@ test("complete alignment: independent experts, balanced compromise, saved priori
   await expect(a.getByLabel("Alignment outcome")).toContainText("Smallest largest sacrifice: Hybrid pilot.");
   await expect(a.getByRole("row").filter({ hasText: "Hybrid pilot" })).toContainText("Sacrifice 2.00");
   await expect(a.getByRole("row").filter({ hasText: "Legacy rebuild" })).toContainText("Dominated");
-  const lab = page.getByRole("region", { name: "Decision Lab", exact: true }).first();
+  const lab = page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }).first();
   await lab.getByLabel("Affordability priority").fill("0");
   await lab.getByLabel("Assessment view").selectOption("skeptic");
   await expect(a.getByLabel("Alignment outcome")).toContainText("Hybrid pilot");
@@ -80,11 +82,11 @@ test("complete alignment: independent experts, balanced compromise, saved priori
   expect(markdown).toContain("equal-stakeholder-minimax-regret-v1");
   // Original expert and review tabs still work with alignment saved.
   const result = page.locator(".council-result").first();
-  await result.getByRole("tab", { name: /^Expert answers/ }).click();
+  await result.getByRole("tab", { name: /^Perspectives/ }).click();
   await expect(result.locator(".individual-answer")).toBeVisible();
-  await result.getByRole("tab", { name: /^Peer review/ }).click();
+  await result.getByRole("tab", { name: /^How they compared/ }).click();
   await expect(result.getByText(/Both assessments expose/).first()).toBeVisible();
-  await result.getByRole("tab", { name: "Synthesis", exact: true }).click();
+  await result.getByRole("tab", { name: "Answer", exact: true }).click();
   for (const width of [320, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

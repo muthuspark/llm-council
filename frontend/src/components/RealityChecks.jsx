@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import { FlaskConical } from "lucide-react";
 import { api } from "../api";
@@ -201,7 +202,7 @@ export default function RealityChecks({
     }
   }
   return (
-    <section className="reality-checks" aria-label="Reality checks">
+    <Region className="reality-checks" label="Reality checks">
       <div className="reality-heading">
         <FlaskConical size={18} />
         <h3>Put this advice to the test</h3>
@@ -292,6 +293,6 @@ export default function RealityChecks({
           )}
         </form>
       )}
-    </section>
+    </Region>
   );
 }

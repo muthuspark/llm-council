@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 async function create(page, { minimum = false, four = true } = {}) {
+  await openOptions(page);
   await page.getByRole("button", { name: "Compare options", exact: true }).click();
   const options = four ? ["Keep current tool", "Build in-house", "Hybrid pilot", "Legacy rebuild"] : ["Keep current tool", "Build in-house"];
   for (let i = 0; i < options.length; i++) {
@@ -28,7 +30,7 @@ async function create(page, { minimum = false, four = true } = {}) {
   if (minimum) await page.getByLabel("Required minimum for criterion 1", { exact: true }).selectOption("4");
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Compare these approaches and preserve expert disagreement about affordability.");
   await page.getByRole("button", { name: "Send question to council" }).click();
-  const r = page.getByRole("region", { name: "Decision Robustness", exact: true }).first();
+  const r = page.getByRole("region", { name: /^Decision Robustness(?:, .+)?$/ }).first();
   await r.getByRole("button", { name: "Test decision robustness" }).click();
   await expect(r.getByLabel("Robustness outcome")).toBeVisible();
   return r;
@@ -46,7 +48,7 @@ test("full council to robust compromise, worst-case reasons, reproducible export
   await page.keyboard.press("Enter");
   await expect(r.getByRole("heading", { name: "Skeptic: Build in-house ahead by 1.00" })).toBeVisible();
   await expect(r.getByText(/Hybrid pilot: Skeptic sees/).first()).toBeVisible();
-  const lab = page.getByRole("region", { name: "Decision Lab", exact: true }).first();
+  const lab = page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }).first();
   await lab.getByLabel("Affordability priority").fill("0");
   await lab.getByLabel("Assessment view").selectOption("analyst");
   await expect(r.getByLabel("Robustness outcome")).toContainText("Hybrid pilot");
@@ -66,11 +68,11 @@ test("full council to robust compromise, worst-case reasons, reproducible export
   await r.getByRole("button", { name: "Test decision robustness" }).click();
   await expect(r.getByLabel("Robustness outcome")).toContainText("1.00 fit points");
   const result = page.locator(".council-result").first();
-  await result.getByRole("tab", { name: /^Expert answers/ }).click();
+  await result.getByRole("tab", { name: /^Perspectives/ }).click();
   await expect(result.locator(".individual-answer")).toBeVisible();
-  await result.getByRole("tab", { name: /^Peer review/ }).click();
+  await result.getByRole("tab", { name: /^How they compared/ }).click();
   await expect(result.getByText(/Both assessments expose/).first()).toBeVisible();
-  await result.getByRole("tab", { name: "Synthesis", exact: true }).click();
+  await result.getByRole("tab", { name: "Answer", exact: true }).click();
   await r.getByRole("heading", { name: "Does the choice survive disagreement?" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/tmp/council-robustness-desktop.png" });
   await page.getByRole("button", { name: /Switch to dark theme/ }).click();

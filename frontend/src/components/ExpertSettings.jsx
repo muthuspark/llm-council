@@ -1,5 +1,6 @@
 import { Check, ChevronDown, RotateCcw } from "lucide-react";
-import { ModelMark } from "./CouncilResult";
+import { portraitCredits } from "../models";
+import { ModelMark } from "./ModelMark";
 
 export default function ExpertSettings({
   config,
@@ -17,6 +18,7 @@ export default function ExpertSettings({
   }
   return (
     <div className="member-list expert-list">
+      <p className="personality-disclaimer">AI perspectives inspired by public ideas. These are not the real people or their endorsements.</p>
       {(config?.experts || []).map((expert) => {
         const current = { ...expert, ...settings[expert.id] };
         return (
@@ -46,6 +48,11 @@ export default function ExpertSettings({
                 {selected.includes(expert.id) && <Check size={12} />}
               </span>
             </label>
+            <details className="personality-editor">
+              <summary>
+                Personality & model
+                <ChevronDown size={12} />
+              </summary>
             <div className="expert-parameters">
               <span>{current.model}</span>
               <span>
@@ -53,11 +60,6 @@ export default function ExpertSettings({
                 {current.top_p.toFixed(2)}
               </span>
             </div>
-            <details className="personality-editor">
-              <summary>
-                Personality & model
-                <ChevronDown size={12} />
-              </summary>
               <p>{expert.description}</p>
               <label htmlFor={`model-${expert.id}`}>Local model</label>
               <select
@@ -152,6 +154,16 @@ export default function ExpertSettings({
         perspectives. They do not guarantee independent reasoning or factual
         accuracy.
       </p>
+      <details className="portrait-credits">
+        <summary>Portrait sources</summary>
+        {portraitCredits.map((credit) => (
+          <p key={credit.name}>
+            <a href={credit.source} target="_blank" rel="noreferrer">{credit.name}</a>
+            {": "}{credit.author}. <a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license}</a>.
+            {" "}{credit.note}
+          </p>
+        ))}
+      </details>
     </div>
   );
 }

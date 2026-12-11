@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -38,9 +39,11 @@ test.beforeEach(async ({ page }) => {
     }),
   );
   await page.goto("/");
+  await openOptions(page);
   await page.getByText("Evidence brief", { exact: false }).first().click();
 });
 async function openBrief(page) {
+  await openOptions(page);
   await expect(page.locator(".evidence-brief > summary")).toBeVisible();
   if ((await page.locator(".evidence-brief").getAttribute("open")) === null)
     await page.locator(".evidence-brief > summary").click();
@@ -79,7 +82,7 @@ test("real API: conflicting brief, citation navigation, expert comparison, immut
   await expect(page.locator("#evidence-1-S1-L2")).toContainText(
     "Budget is limited.",
   );
-  await answer.getByRole("tab", { name: "Expert answers" }).click();
+  await answer.getByRole("tab", { name: "Perspectives" }).click();
   await answer.getByRole("button", { name: "Compare all answers" }).click();
   await expect(answer.locator(".individual-answer")).toHaveCount(4);
   await page.getByRole("button", { name: "Remove S1: Requirements" }).click();

@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import { evaluateDecision, priorityChanges } from "../decision";
 import { modelName } from "../models";
@@ -22,7 +23,7 @@ export default function DecisionLab({
   const hasRequirements = brief.criteria.some((c) => c.minimum != null);
   const scenario = weights.some((w, i) => w !== original[i]);
   return (
-    <section className="decision-lab" aria-label="Decision Lab">
+    <Region className="decision-lab" label="Decision Lab">
       <div className="decision-lab-heading">
         <div>
           <span className="eyebrow">DECISION LAB</span>
@@ -129,11 +130,11 @@ export default function DecisionLab({
           comparison covers only responding experts.
         </p>
       )}
-      <div
+      <Region as="div"
         className="decision-table-scroll"
         tabIndex={0}
         role="region"
-        aria-label="Option comparison, scroll horizontally on small screens"
+        label="Option comparison, scroll horizontally on small screens"
       >
         <table className="decision-table">
           <caption>
@@ -209,7 +210,7 @@ export default function DecisionLab({
             ))}
           </tbody>
         </table>
-      </div>
+      </Region>
       {cell && (
         <div className="decision-reasons">
           <h4>
@@ -295,6 +296,6 @@ export default function DecisionLab({
           include the original record.
         </p>
       </details>
-    </section>
+    </Region>
   );
 }

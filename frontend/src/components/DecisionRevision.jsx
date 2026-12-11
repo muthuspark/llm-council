@@ -1,3 +1,4 @@
+import { Region } from "./Region";
 import { useState } from "react";
 import { modelName } from "../models";
 
@@ -8,7 +9,7 @@ export function DecisionRevisionForm({ conversationId, index, busy, canRun, coun
   });
   const [open, setOpen] = useState(!!report);
   return (
-    <section className="decision-revision-form" aria-label="Reassess this decision">
+    <Region className="decision-revision-form" label="Reassess this decision">
       <button className="secondary-button" disabled={busy} aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Close reassessment" : "Reassess with new evidence"}
       </button>
@@ -32,7 +33,7 @@ export function DecisionRevisionForm({ conversationId, index, busy, canRun, coun
         {!canRun && <p className="inline-warning">Start local Ollama and select an expert to reassess. Your draft stays here.</p>}
         <button className="primary-button" disabled={busy || !canRun || !report.trim()}>Reassess saved comparison</button>
       </form>}
-    </section>
+    </Region>
   );
 }
 
@@ -45,7 +46,7 @@ export function DecisionRevisionRecord({ revision, changes, provisional }) {
   if (!revision) return null;
   const hasRequirements = revision.baseline.decision.criteria.some(c => c.minimum != null);
   return (
-    <section className="decision-revision-record" aria-label="Decision revision changes">
+    <Region className="decision-revision-record" label="Decision revision changes">
       <span className="eyebrow">DECISION REVISION</span>
       <h3>What changed after reassessment?</h3>
       <a href={`#answer-${revision.source_index}`}>Compare with answer {Math.floor(revision.source_index / 2) + 1}</a>
@@ -56,7 +57,7 @@ export function DecisionRevisionRecord({ revision, changes, provisional }) {
           <p><strong>Previous</strong>{outcome(changes.before)}</p>
           <p><strong>Reassessed</strong>{outcome(changes.after)}</p>
         </div>
-        <div className="revision-table-scroll" role="region" aria-label="Before and after weighted fit" tabIndex={0}>
+        <Region as="div" className="revision-table-scroll" role="region" label="Before and after weighted fit" tabIndex={0}>
           <table className="revision-table">
             <thead><tr><th>Option</th><th>Previous fit / 5</th><th>Reassessed fit / 5</th></tr></thead>
             <tbody>{changes.before.weighted_fit_bounds_out_of_5.map((before, i) => {
@@ -66,7 +67,7 @@ export function DecisionRevisionRecord({ revision, changes, provisional }) {
                 <td>{fit(after)}{hasRequirements && <small>{status[after.status]}</small>}</td></tr>;
             })}</tbody>
           </table>
-        </div>
+        </Region>
         <p className="reality-hint">Previous responding experts: {changes.previous_experts.map(modelName).join(", ")}. Current responding experts: {changes.current_experts.map(modelName).join(", ")}. A missing response is not a zero score. Inspect generation settings when comparing the same expert identity.</p>
         {changes.settings_changed?.length > 0 && <p className="inline-warning">Model or generation settings changed for {changes.settings_changed.map(modelName).join(", ")}. This comparison also reflects those changes.</p>}
         <details className="revision-cell-changes">
@@ -87,6 +88,6 @@ export function DecisionRevisionRecord({ revision, changes, provisional }) {
         {revision.context.map((report, i) => <div key={i}><h4>User report {i + 1}</h4><p className="revision-report">{report}</p></div>)}
         <details><summary>Previous ratings, synthesis, sources, and settings</summary><pre>{JSON.stringify(revision.baseline, null, 2)}</pre></details>
       </details>
-    </section>
+    </Region>
   );
 }

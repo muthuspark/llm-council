@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -18,11 +19,12 @@ test.beforeEach(async ({ page }) => {
   await page.route("http://localhost:8001/**", (route) => route.continue({ url: route.request().url().replace("http://localhost:8001", "http://127.0.0.1:8021") }));
   await page.goto("/");
 });
-const panel = (page) => page.getByRole("region", { name: "Council interview", exact: true });
+const panel = (page) => page.getByRole("region", { name: /^Council interview(?:, .+)?$/ });
 const run = (page) => panel(page).getByRole("button", { name: "Deliberate with these answers" });
 async function start(page) {
   await page.locator("#composer").fill("Should we build a platform or run a pilot?");
-  await page.getByRole("button", { name: "Interview first", exact: true }).click();
+  await openOptions(page);
+  await page.getByRole("button", { name: "Ask me questions first", exact: true }).click();
   await expect(page.getByRole("heading", { name: "What could change the advice?" })).toBeVisible();
 }
 async function answer(page) {
@@ -53,9 +55,9 @@ test("reload drafts, explicit unknown, all-stage deliberation, follow-up, export
   await expect(page.locator(".interview-record")).toContainText("Unknown. Keep this uncertainty open.");
   await expect(page.locator(".interview-record")).toContainText("six weeks of runway");
   const result = page.locator(".council-result").last();
-  await result.getByRole("tab", { name: "Expert answers" }).click();
+  await result.getByRole("tab", { name: "Perspectives" }).click();
   await expect(result.locator(".individual-answer")).toContainText("six weeks");
-  await result.getByRole("tab", { name: "Peer review" }).click();
+  await result.getByRole("tab", { name: "How they compared" }).click();
   await expect(result).toContainText("interview changes viable scope");
   const prompts = await (await fetch("http://127.0.0.1:8021/qa/interview-prompts")).json();
   expect(prompts.filter((p) => p.includes("COUNCIL INTERVIEW RECORD") && p.includes("six weeks of runway")).length).toBeGreaterThanOrEqual(5);
@@ -79,7 +81,8 @@ test("reload drafts, explicit unknown, all-stage deliberation, follow-up, export
 test("failure recovery, keyboard retry, stale evidence, mobile layout and themes", async ({ page }) => {
   await page.route("**/interview", (route) => route.fulfill({ status: 503, json: { detail: "Model temporarily unavailable" } }), { times: 1 });
   await page.locator("#composer").fill("Should we build a platform or run a pilot?");
-  await page.getByRole("button", { name: "Interview first", exact: true }).click();
+  await openOptions(page);
+  await page.getByRole("button", { name: "Ask me questions first", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Model temporarily unavailable");
   await expect(page.locator("#composer")).toHaveValue("Should we build a platform or run a pilot?");
   await start(page);
@@ -109,7 +112,8 @@ test("failure recovery, keyboard retry, stale evidence, mobile layout and themes
   await panel(page).getByRole("checkbox").last().check();
   await run(page).click();
   await expect(panel(page).getByRole("alert")).toContainText("changed");
-  await page.getByRole("button", { name: "Interview first", exact: true }).click();
+  await openOptions(page);
+  await page.getByRole("button", { name: "Ask me questions first", exact: true }).click();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".messages-scroll").evaluate((e) => { e.scrollTop = 0; });
@@ -120,7 +124,8 @@ test("failure recovery, keyboard retry, stale evidence, mobile layout and themes
 test("malformed responses fail honestly; no-question interviews allow deliberation", async ({ page }) => {
   await state({ malformed: true });
   await page.locator("#composer").fill("Launch a pilot?");
-  await page.getByRole("button", { name: "Interview first", exact: true }).click();
+  await openOptions(page);
+  await page.getByRole("button", { name: "Ask me questions first", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("No expert returned a valid interview");
   await expect(page.locator(".council-interview")).toHaveCount(0);
   await state({ malformed: false, no_questions: true });
@@ -132,6 +137,7 @@ test("malformed responses fail honestly; no-question interviews allow deliberati
 });
 
 test("Decision Lab uses the saved interview brief even if the composer setup changes", async ({ page }) => {
+  await openOptions(page);
   await page.getByRole("button", { name: "Compare options", exact: true }).click();
   await page.getByLabel("Option 1", { exact: true }).fill("Pilot");
   await page.getByLabel("Option 2", { exact: true }).fill("Platform");
@@ -145,7 +151,7 @@ test("Decision Lab uses the saved interview brief even if the composer setup cha
   await page.getByLabel("Required minimum for criterion 2", { exact: true }).selectOption("");
   await run(page).click();
   await expect(page.getByRole("heading", { name: "Original priority result" })).toBeVisible();
-  const lab = page.getByRole("region", { name: "Decision Lab", exact: true });
+  const lab = page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ });
   await expect(lab).toContainText("Pilot");
   await expect(lab).not.toContainText("Changed draft only");
   await expect(lab.getByText("Required ≥ 4/5", { exact: true })).toBeVisible();

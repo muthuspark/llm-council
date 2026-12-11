@@ -19,14 +19,14 @@ test.beforeEach(async ({ page }) => {
 async function create(page) {
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Should we reserve capacity if demand grows?");
   await page.getByRole("button", { name: "Send question to council", exact: true }).click();
-  const panel = page.getByRole("region", { name: "Prospective forecasts", exact: true }).first();
+  const panel = page.getByRole("region", { name: /^Prospective forecasts(?:, .+)?$/ }).first();
   await panel.getByRole("button", { name: "Lock a prediction", exact: true }).click();
   await panel.getByLabel("What future event are you predicting?", { exact: true }).fill("Demand grows by twenty percent");
   await panel.getByLabel("Exactly what would count as happened?", { exact: true }).fill("Annual demand exceeds last year by twenty percent in our orders log.");
   await panel.getByLabel("Resolution deadline (UTC)", { exact: true }).fill("2099-01-01");
   await panel.getByLabel("Your probability (%)", { exact: true }).fill("60");
   await panel.getByRole("button", { name: "Save locked forecast", exact: true }).click();
-  const lab = panel.getByRole("region", { name: "Forecast Decision Lab", exact: true });
+  const lab = panel.getByRole("region", { name: /^Forecast Decision Lab(?:, .+)?$/ });
   await lab.getByRole("button", { name: "Turn this forecast into a decision", exact: true }).click();
   return { panel, lab };
 }
@@ -62,7 +62,7 @@ test("full council journey to decision, expert disagreement, switching threshold
   await lab.getByRole("button", { name: "Turn this forecast into a decision", exact: true }).click();
   await expect(lab.getByLabel("Option 1 name", { exact: true })).toHaveValue("Reserve");
   await expect(lab.getByText(/Expert disagreement changes the preferred choice/)).toBeVisible();
-  await expect(lab.getByRole("region", { name: "Expected payoff comparison", exact: true })).toContainText("Analyst");
+  await expect(lab.getByRole("region", { name: /^Expected payoff comparison(?:, .+)?$/ })).toContainText("Analyst");
   await expect(lab.getByText("At 50%: Reserve / Wait tie for best.", { exact: true })).toBeVisible();
   await lab.getByText("How much could better information be worth?", { exact: true }).click();
   await expect(lab.getByText(/perfect advance knowledge has value at most/)).toContainText("40 net dollars over one year");
@@ -159,7 +159,7 @@ test("resolved exploration retains original probabilities and payoff drafts stay
   await panel.getByLabel("Exactly what would count as happened?", { exact: true }).fill("At least twenty percent growth next year.");
   await panel.getByLabel("Resolution deadline (UTC)", { exact: true }).fill("2099-12-31");
   await panel.getByRole("button", { name: "Save locked forecast", exact: true }).click();
-  const second = panel.getByRole("region", { name: "Forecast Decision Lab", exact: true }).last();
+  const second = panel.getByRole("region", { name: /^Forecast Decision Lab(?:, .+)?$/ }).last();
   await second.getByRole("button", { name: "Turn this forecast into a decision", exact: true }).click();
   await expect(second.getByLabel("Common payoff unit", { exact: true })).toHaveValue("");
   await expect(second.getByLabel("Option 1 name", { exact: true })).toHaveValue("");

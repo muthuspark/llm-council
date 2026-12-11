@@ -288,3 +288,56 @@ existing Reload forecasts action. Locked provenance and observations survive rel
 expert collection, sandbox edits, and final forecast resolution. JSON export works
 without inference. No new navigation, modal, automatic commitment, inferred expert
 endorsement, or altered original score is introduced.
+
+## Simple question experience
+
+The default workspace serves people without technical knowledge. Arrival shows one
+plain invitation, a large question field, and a text-labelled Ask button. The
+starting screen uses system sans-serif text, 16–18px input and explanatory copy,
+and 44–48px controls. Navigation retains saved conversations without keyboard
+shortcut badges or local inference terminology.
+
+The council panel opens only through Settings. Model identities and sampling
+parameters appear inside each expert's advanced disclosure. More options below
+the composer reveals comparison setup, guided questions, evidence, memory,
+forecasts, and review tools. The initial screen does not expose those choices.
+Advanced tools remain available during follow-ups; fork provenance stays visible
+in the conversation independently of those tools. Connection failures have a plain
+message next to the question field. The quiet caution says AI can make mistakes.
+
+## Public-figure-inspired council
+
+The default council uses Elon Musk (first-principles engineering), Marie Curie
+(experimental evidence), Mahatma Gandhi (ethics and human dignity), and Charlie
+Munger (inversion, incentives, and long-term judgment). Benjamin Franklin combines
+the arguments into practical advice. Their full prompts live in
+`backend/personalities.py`; frontend selections send those prompts through the
+existing local inference path. New stable IDs keep archived generic roles and
+saved prompt overrides distinct.
+
+Settings labels these as AI interpretations, without endorsement. Genuine
+Wikimedia portraits are bundled locally, with initials if loading fails. The
+shared avatar appears in settings, answers, and synthesis. Source, creator, licence,
+and crop credits are available in Settings and `public/portraits/CREDITS.txt`.
+
+## Council introduction and considered answers
+
+Arrival includes a compact portrait disclosure beside plain-language council text.
+Opening it reveals member invitations and each person's approach, with no model
+controls. Selection affects the actual inference lineup. Technical configuration
+remains in Settings. Empty selection is explained before submission; keyboard
+focus, disabled states, and phone scrolling use the existing system.
+
+Ordinary deliberation now asks reviewers for consequential weaknesses, an honest
+counterargument to their own approach, and the observation that would resolve a
+meaningful disagreement. The final synthesis receives anonymous response labels
+and numbered reviewers rather than public-figure IDs. It must answer the question,
+preserve material uncertainty, and give a proportionate next step for advice.
+Factual and creative requests keep their own form. No additional inference round
+is introduced, and no claim is made that agreement verifies a fact.
+
+Completed responses expose Answer, Perspectives, and How they compared. Active or
+interrupted work retains stage progress; completed answers lead with the answer.
+Individual answer bylines show the reasoning lens; model settings stay in their
+disclosure. Historical generic-role browser fixtures explicitly retain their old
+roster so identity migration and archived workflows are tested separately.

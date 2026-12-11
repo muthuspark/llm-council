@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ test.beforeEach(async ({ page }) => {
 });
 async function create(page, comparison = true) {
   if (comparison) {
+    await openOptions(page);
     await page.getByRole("button", { name: "Compare options", exact: true }).click();
     await page.getByLabel("Option 1", { exact: true }).fill("Keep current tool");
     await page.getByLabel("Option 2", { exact: true }).fill("Build in-house");
@@ -26,7 +28,7 @@ async function create(page, comparison = true) {
   }
   await page.getByLabel("Ask the council a question", { exact: true }).fill("Which approach should we use for a reversible pilot?");
   await page.getByRole("button", { name: "Send question to council" }).click();
-  const c = page.getByRole("region", { name: "Decision commitments", exact: true }).first();
+  const c = page.getByRole("region", { name: /^Decision commitments(?:, .+)?$/ }).first();
   await c.getByRole("button", { name: "Commit to a decision", exact: true }).click();
   const choice = c.getByLabel("What have you decided?", { exact: true });
   if (comparison) await choice.selectOption("Keep current tool"); else await choice.fill("Run a reversible pilot");
@@ -58,7 +60,8 @@ test("decision to due queue, review, provenance, export, reassessment and respon
   await c.getByRole("button", { name: "Commit to a decision", exact: true }).click();
   await expect(c.getByLabel("Who owns the next action?", { exact: true })).toHaveValue("Sam");
   await save(c);
-  const queue = page.getByRole("region", { name: "Decision review queue", exact: true });
+  const queue = page.getByRole("region", { name: /^Decision review queue(?:, .+)?$/ });
+  await openOptions(page);
   await queue.getByRole("button", { name: /Decision review queue/ }).click();
   await expect(queue.getByText("Review due · 2000-01-01", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /New conversation/ }).click();
@@ -94,7 +97,7 @@ test("decision to due queue, review, provenance, export, reassessment and respon
   await c.getByRole("button", { name: "Save decision review", exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/tmp/council-commitment-phone.png" });
   await c.getByRole("button", { name: "Reassess with latest saved review", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Decision revision changes", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Decision revision changes(?:, .+)?$/ })).toBeVisible();
   const id = await page.evaluate(() => JSON.parse(localStorage.getItem("council.selected")));
   const saved = await (await fetch(`${base}/api/conversations/${id}`)).json();
   expect(saved.messages.at(-1).metadata.revision.context.at(-1)).toBe(record.reviews[0].observations);
@@ -133,7 +136,8 @@ test("failure recovery, stale tabs, offline review, closure and non-comparison a
   await expect(c.getByText("My observations survive the conflict", { exact: true })).toBeVisible();
   await review(c, "close", "Pilot finished; no further action is needed.");
   await expect(c.getByText("YOUR DECISION · CLOSED", { exact: true })).toBeVisible();
-  const q = page.getByRole("region", { name: "Decision review queue", exact: true });
+  const q = page.getByRole("region", { name: /^Decision review queue(?:, .+)?$/ });
+  await openOptions(page);
   await q.getByRole("button", { name: /Decision review queue/ }).click();
   await q.getByLabel("Show decisions", { exact: true }).selectOption("closed");
   await expect(q.getByText("Run a reversible pilot", { exact: true })).toBeVisible();
@@ -142,8 +146,9 @@ test("failure recovery, stale tabs, offline review, closure and non-comparison a
 });
 
 test("queue handles malformed data and refresh failure without breaking research", async ({ page }) => {
-  const queue = page.getByRole("region", { name: "Decision review queue", exact: true });
+  const queue = page.getByRole("region", { name: /^Decision review queue(?:, .+)?$/ });
   await page.route("**/api/commitments", route => route.fulfill({ json: { unexpected: true } }));
+  await openOptions(page);
   await queue.getByRole("button", { name: /Decision review queue/ }).click();
   await expect(queue.getByRole("alert")).toContainText("Could not read the decision queue");
   await expect(page.getByLabel("Ask the council a question", { exact: true })).toBeVisible();

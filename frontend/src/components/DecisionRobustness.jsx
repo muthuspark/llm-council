@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Region } from "./Region";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { modelName } from "../models";
 
@@ -7,11 +8,20 @@ const fit = (row) => Math.abs(row.low - row.high) < 1e-9
 const gate = (row) => row.status === "blocked" ? "Below required minimum"
   : row.status === "unresolved" ? "Requirement unresolved" : "Eligible under saved gates";
 
-export default function DecisionRobustness({ conversationId, sourceIndex }) {
-  const [open, setOpen] = useState(false);
+export default function DecisionRobustness({ conversationId, sourceIndex, initialOpen = false }) {
+  const [open, setOpen] = useState(initialOpen);
   const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(initialOpen);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (!initialOpen) return;
+    let active = true;
+    api.robustness(conversationId, sourceIndex).then(value => {
+      if (active) setReport(value);
+    }).catch(err => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [conversationId, sourceIndex, initialOpen]);
   async function load() {
     setLoading(true); setError("");
     try { setReport(await api.robustness(conversationId, sourceIndex)); }
@@ -26,8 +36,8 @@ export default function DecisionRobustness({ conversationId, sourceIndex }) {
     link.href = url; link.download = `council-robustness-${sourceIndex}.json`; link.click();
     URL.revokeObjectURL(url);
   }
-  return <section className="decision-robustness" aria-label="Decision Robustness">
-    <button className="secondary-button" aria-expanded={open} onClick={() => {
+  return <Region className="decision-robustness" label="Decision Robustness">
+    <button className="secondary-button" autoFocus={initialOpen} aria-expanded={open} onClick={() => {
       setOpen(!open); if (!open && !report && !loading) load();
     }}>Test decision robustness</button>
     {open && <>
@@ -46,7 +56,7 @@ export default function DecisionRobustness({ conversationId, sourceIndex }) {
         {!!report.missing_experts.length && <p className="inline-warning">Missing experts: {report.missing_experts.map(modelName).join(", ")}. Each missing expert spans the entire scale; no agreement is inferred.</p>}
         <p className="reality-hint">Original saved priorities. Lower worst sacrifice is better. Unknowns span 0–5. These are bounds on model judgments, not factual guarantees.</p>
         <p className="alignment-scroll-hint reality-hint">Scroll horizontally to inspect every expert.</p>
-        <div className="revision-table-scroll" role="region" aria-label="Robustness comparison" tabIndex={0}>
+        <Region as="div" className="revision-table-scroll" role="region" label="Robustness comparison" tabIndex={0}>
           <table className="revision-table">
             <caption>Per-expert weighted fit / 5 and largest possible sacrifice / 5</caption>
             <thead><tr><th scope="col">Option</th>{report.rows[0].expert_fits.map((e) => <th scope="col" key={e.expert}>{modelName(e.expert)}{e.missing ? " (missing)" : ""}</th>)}<th scope="col">Worst sacrifice</th><th scope="col">Requirements</th></tr></thead>
@@ -56,7 +66,7 @@ export default function DecisionRobustness({ conversationId, sourceIndex }) {
               <td>{gate(row)}{!!row.dominated_by.length && <small>Dominated by {row.dominated_by.join(", ")}</small>}{row.requirements.map((g) => <small key={g.criterion}>{g.criterion}: minimum {g.minimum}, {g.below} below, {g.unknown} unknown</small>)}</td>
             </tr>)}</tbody>
           </table>
-        </div>
+        </Region>
         <h4>What could make each choice lose?</h4>
         <p className="reality-hint">Inspect a scenario attaining the bound. All tied worst cases are retained. Positive contributions favor the rival; negative contributions favor the option. Unknown endpoints are hypothetical, never observations. Unresolved options are diagnostic only, not selectable recommendations.</p>
         {report.rows.filter((r) => r.status !== "blocked").map((row) => <details className="robustness-witness" key={row.option}>
@@ -79,5 +89,5 @@ export default function DecisionRobustness({ conversationId, sourceIndex }) {
         <button className="secondary-button" onClick={download}>Export robustness report</button>
       </>}
     </>}
-  </section>;
+  </Region>;
 }

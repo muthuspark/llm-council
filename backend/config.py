@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
+from .personalities import PERSONALITIES, DEFAULT_COUNCIL, DEFAULT_CHAIRMAN
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / '.env')
@@ -71,8 +72,10 @@ EXPERTS = {
         'Do not invent consensus or present peer rankings as verified accuracy.',
     },
 }
-COUNCIL_MODELS = ['analyst', 'skeptic', 'inventor', 'pragmatist']
-CHAIRMAN_MODEL = 'moderator'
+# Archived role IDs retain their original meaning and prompts.
+EXPERTS.update(PERSONALITIES)
+COUNCIL_MODELS = DEFAULT_COUNCIL
+CHAIRMAN_MODEL = DEFAULT_CHAIRMAN
 
 
 def validate_local_endpoint(url=None):

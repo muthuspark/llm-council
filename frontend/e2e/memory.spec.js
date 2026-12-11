@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -64,6 +65,7 @@ async function fillLesson(page, name = "Pilot first") {
     );
 }
 async function library(page) {
+  await openOptions(page);
   const panel = page.locator(".council-memory");
   if (!(await panel.evaluate((el) => el.open)))
     await panel.locator("summary").first().click();
@@ -131,11 +133,11 @@ test("learn from observations, carry into new council, inspect all stages, detac
     "Lesson considered: Pilot first",
   );
   const result = page.locator("#answer-1");
-  await result.getByRole("tab", { name: "Expert answers" }).click();
+  await result.getByRole("tab", { name: "Perspectives" }).click();
   await expect(result.locator(".individual-answer")).toContainText(
     "Lesson considered",
   );
-  await result.getByRole("tab", { name: "Peer review" }).click();
+  await result.getByRole("tab", { name: "How they compared" }).click();
   await expect(
     result.getByText(/comparative opinions, not verified accuracy/),
   ).toBeVisible();

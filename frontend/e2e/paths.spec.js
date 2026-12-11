@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -35,7 +36,7 @@ test.beforeEach(async ({ page }) => {
   await ask(page, "Should we roll out onboarding?");
 });
 async function ask(page, question) {
-  const count = await page.locator(".final-answer").count();
+  const count = await page.locator(".user-question").count();
   await page
     .getByRole("textbox", {
       name: /Ask the council a question|Ask a follow-up question/,
@@ -64,9 +65,9 @@ async function createPath(page) {
   await expect(page.locator(".path-origin")).toContainText("Branched from");
 }
 async function panel(page) {
+  await openOptions(page);
   const section = page.getByRole("region", {
-    name: "Alternative paths",
-    exact: true,
+    name: /^Alternative paths(?:, .+)?$/,
   });
   const details = section.locator(":scope > details");
   if (!(await details.evaluate((e) => e.open)))
@@ -113,11 +114,11 @@ test("fork earlier answer, explore independently, reconcile all stages, preserve
     page.getByRole("heading", { name: "Paths reconciled" }),
   ).toBeVisible();
   const result = page.locator(".council-result").last();
-  await result.getByRole("tab", { name: "Expert answers" }).click();
+  await result.getByRole("tab", { name: "Perspectives" }).click();
   await expect(result.locator(".individual-answer")).toContainText(
     "small-team path",
   );
-  await result.getByRole("tab", { name: "Peer review" }).click();
+  await result.getByRole("tab", { name: "How they compared" }).click();
   await expect(result).toContainText("Compare assumptions, not votes");
   await page.getByText("Conclusions compared (2)", { exact: true }).click();
   await page

@@ -1,3 +1,4 @@
+import { openOptions } from "./options";
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -41,6 +42,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 async function setup(page) {
+  await openOptions(page);
   await page
     .getByRole("button", { name: "Compare options", exact: true })
     .click();
@@ -61,13 +63,14 @@ async function run(page) {
   await expect(
     page.getByRole("heading", { name: "Original priority result" }).last(),
   ).toBeVisible();
-  return page.getByRole("region", { name: "Decision Lab", exact: true }).last();
+  return page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }).last();
 }
 test("complete journey: independent assessments, change priorities, inspect evidence, export, reload, normal follow-up", async ({
   page,
 }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await openOptions(page);
   await page.getByText("Evidence brief", { exact: false }).first().click();
   await page.getByLabel("Source name", { exact: true }).fill("Costs");
   await page
@@ -120,6 +123,7 @@ test("complete journey: independent assessments, change priorities, inspect evid
   await expect(
     lab.getByRole("status", { name: "Decision outcome" }),
   ).toHaveText("Keep current tool leads on these priorities.");
+  await openOptions(page);
   await expect(
     page.getByRole("button", { name: "Ask a question", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -131,7 +135,7 @@ test("complete journey: independent assessments, change priorities, inspect evid
     page.getByRole("heading", { name: "Follow-up answer" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "Decision Lab", exact: true }),
+    page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }),
   ).toHaveCount(1);
   expect(errors).toEqual([]);
 });
@@ -200,9 +204,10 @@ test("invalid model output, retry, missing expert and failed synthesis retain th
     "No complete decision assessments",
   );
   await expect(
-    page.getByRole("region", { name: "Decision Lab", exact: true }),
+    page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }),
   ).toHaveCount(0);
   await configure({ mode: "partial" });
+  await openOptions(page);
   await page
     .getByRole("button", { name: "Compare options", exact: true })
     .click();
@@ -212,6 +217,7 @@ test("invalid model output, retry, missing expert and failed synthesis retain th
   const lab = await run(page);
   await expect(lab.getByText(/Missing assessments: Skeptic/)).toBeVisible();
   await configure({ mode: "moderator" });
+  await openOptions(page);
   await page
     .getByRole("button", { name: "Compare options", exact: true })
     .click();
@@ -223,11 +229,11 @@ test("invalid model output, retry, missing expert and failed synthesis retain th
     2,
   );
   await expect(
-    page.getByRole("region", { name: "Decision Lab", exact: true }),
+    page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }),
   ).toHaveCount(2);
   await page.reload();
   await expect(
-    page.getByRole("region", { name: "Decision Lab", exact: true }),
+    page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }),
   ).toHaveCount(2);
 });
 
@@ -290,6 +296,7 @@ test("offline drafts, maximum setup, stopping and retry preserve work", async ({
   await page.reload();
   await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
   await configure({ slow: false });
+  await openOptions(page);
   await page
     .getByRole("button", { name: "Compare options", exact: true })
     .click();
@@ -400,12 +407,13 @@ test("missing experts cannot clear requirements and all-blocked options offer no
   await page.getByLabel("Required minimum for criterion 2", { exact: true }).selectOption("5");
   let lab = await run(page);
   await expect(lab.getByRole("status", { name: "Decision outcome" })).toContainText("No option clears");
+  await openOptions(page);
   await page.getByRole("button", { name: "Compare options", exact: true }).click();
   await page.getByLabel("Required minimum for criterion 2", { exact: true }).selectOption("3");
   await page.getByLabel("Ask a follow-up question", { exact: true }).fill("Compare with one expert unavailable.");
   await configure({ mode: "partial" });
   await run(page);
-  lab = page.getByRole("region", { name: "Decision Lab", exact: true }).last();
+  lab = page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }).last();
   await expect(lab.getByRole("status", { name: "Decision outcome" })).toContainText("No eligible leader");
   await expect(lab.getByText("Requirement unresolved", { exact: true })).toHaveCount(1);
   await expect(lab.getByText(/Missing assessments: Skeptic/)).toBeVisible();
@@ -428,6 +436,7 @@ test("decision revisions flip assessed eligibility, preserve the original, chain
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   page.on("response", r => { if (r.status() >= 400) failures.push(`${r.status()} ${r.url()}`); });
+  await openOptions(page);
   await page.locator(".evidence-brief summary").first().click();
   await page.getByLabel("Source name", { exact: true }).fill("Original quote");
   await page.getByLabel("Source text", { exact: true }).fill("The current tool is free. The build is expensive.");
@@ -435,15 +444,16 @@ test("decision revisions flip assessed eligibility, preserve the original, chain
   await setup(page);
   await page.getByLabel("Required minimum for criterion 1", { exact: true }).selectOption("4");
   await run(page);
-  const lab = page.getByRole("region", { name: "Decision Lab", exact: true }).first();
+  const lab = page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }).first();
   await expect(lab.getByRole("status", { name: "Decision outcome" })).toContainText("Keep current tool leads");
-  const form = page.getByRole("region", { name: "Reassess this decision", exact: true }).first();
+  const form = page.getByRole("region", { name: /^Reassess this decision(?:, .+)?$/ }).first();
   await form.getByRole("button", { name: "Reassess with new evidence", exact: true }).click();
   await form.getByLabel("What did you learn or what changed?", { exact: true }).fill("  ");
   await expect(form.getByRole("button", { name: "Reassess saved comparison", exact: true })).toBeDisabled();
   await form.getByLabel("What did you learn or what changed?", { exact: true }).fill("A supplier estimate shows the build is now affordable; the current tool added a fee.");
   await page.reload();
   await expect(form.getByLabel("What did you learn or what changed?", { exact: true })).toHaveValue(/supplier estimate/);
+  await openOptions(page);
   await page.getByRole("button", { name: "Remove S1: Original quote", exact: true }).click();
   await page.getByLabel("Source name", { exact: true }).fill("Updated quote");
   await page.getByLabel("Source text", { exact: true }).fill("The build is now affordable; the current tool added a fee.");
@@ -452,10 +462,10 @@ test("decision revisions flip assessed eligibility, preserve the original, chain
   await lab.getByLabel("Affordability priority", { exact: true }).fill("0");
   await configure({ mode: "revised" });
   await form.getByRole("button", { name: "Reassess saved comparison", exact: true }).click();
-  const record = page.getByRole("region", { name: "Decision revision changes", exact: true }).last();
+  const record = page.getByRole("region", { name: /^Decision revision changes(?:, .+)?$/ }).last();
   await expect(record.getByText("Build in-house", { exact: true })).toBeVisible();
-  await expect(page.getByText("Deliberation complete", { exact: true })).toHaveCount(2);
-  await expect(page.getByRole("region", { name: "Decision Lab", exact: true }).last().getByLabel("Affordability priority", { exact: true })).toHaveValue("7");
+  await expect(page.getByText("Answer ready", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("region", { name: /^Decision Lab(?:, .+)?$/ }).last().getByLabel("Affordability priority", { exact: true })).toHaveValue("7");
   await expect(lab.getByRole("status", { name: "Decision outcome" })).toContainText("Keep current tool leads");
   await expect(page.locator("#answer-1 .source-record").filter({ hasText: "Original quote" })).toHaveCount(1);
   await expect(page.locator("#answer-3 .source-record").filter({ hasText: "Updated quote" })).toHaveCount(1);
@@ -468,12 +478,12 @@ test("decision revisions flip assessed eligibility, preserve the original, chain
   await form.getByRole("button", { name: "Reassess with new evidence", exact: true }).click();
   await expect(form.getByLabel("What did you learn or what changed?", { exact: true })).toHaveValue("");
   await form.getByRole("button", { name: "Close reassessment", exact: true }).click();
-  const nextForm = page.getByRole("region", { name: "Reassess this decision", exact: true }).last();
+  const nextForm = page.getByRole("region", { name: /^Reassess this decision(?:, .+)?$/ }).last();
   await nextForm.getByRole("button", { name: "Reassess with new evidence", exact: true }).click();
   await nextForm.getByLabel("What did you learn or what changed?", { exact: true }).fill("The supplier confirmed the estimate in writing; delivery time remains unknown.");
   await nextForm.getByRole("button", { name: "Reassess saved comparison", exact: true }).click();
-  await expect(page.getByText("Deliberation complete", { exact: true })).toHaveCount(3);
-  const latest = page.getByRole("region", { name: "Decision revision changes", exact: true }).last();
+  await expect(page.getByText("Answer ready", { exact: true })).toHaveCount(3);
+  const latest = page.getByRole("region", { name: /^Decision revision changes(?:, .+)?$/ }).last();
   await latest.getByText("Exact revision inputs and previous record", { exact: true }).click();
   await expect(latest.getByText(/A supplier estimate shows/)).toBeVisible();
   await expect(latest.getByText(/The supplier confirmed/)).toBeVisible();
@@ -486,7 +496,7 @@ test("decision revisions flip assessed eligibility, preserve the original, chain
   expect(text).toContain('"minimum": 4');
   expect(text).toContain("supplier confirmed");
   await page.reload();
-  await expect(page.getByRole("region", { name: "Decision revision changes", exact: true })).toHaveCount(2);
+  await expect(page.getByRole("region", { name: /^Decision revision changes(?:, .+)?$/ })).toHaveCount(2);
   for (const width of [320, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -509,7 +519,7 @@ test("reassessment start failures preserve drafts, retry works, partial councils
   await setup(page);
   await page.getByLabel("Required minimum for criterion 1", { exact: true }).selectOption("4");
   await run(page);
-  const form = page.getByRole("region", { name: "Reassess this decision", exact: true }).first();
+  const form = page.getByRole("region", { name: /^Reassess this decision(?:, .+)?$/ }).first();
   await form.getByRole("button", { name: "Reassess with new evidence", exact: true }).click();
   await form.getByLabel("What did you learn or what changed?", { exact: true }).fill("New price estimate; keep remaining uncertainty explicit.");
   let reject = true;
@@ -523,20 +533,21 @@ test("reassessment start failures preserve drafts, retry works, partial councils
   reject = false;
   await configure({ mode: "partial" });
   await form.getByRole("button", { name: "Reassess saved comparison", exact: true }).click();
-  await expect(page.getByText("Deliberation complete", { exact: true })).toHaveCount(2);
-  const record = page.getByRole("region", { name: "Decision revision changes", exact: true }).last();
+  await expect(page.getByText("Answer ready", { exact: true })).toHaveCount(2);
+  const record = page.getByRole("region", { name: /^Decision revision changes(?:, .+)?$/ }).last();
   await expect(record.getByText("Requirement unresolved", { exact: true })).toBeVisible();
   await record.getByText("Inspect rating and reason changes", { exact: false }).click();
   await expect(record.getByText("Reassessed: No assessment", { exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(record.getByText("Requirement unresolved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.locator(".expert-card").first().getByText("Personality & model", { exact: true }).click();
   await page.getByLabel("Analyst temperature", { exact: true }).fill("0.7");
   await form.getByRole("button", { name: "Reassess with new evidence", exact: true }).click();
   await form.getByLabel("What did you learn or what changed?", { exact: true }).fill("The price is confirmed but flexibility remains unknown.");
   await configure({ mode: "unknown" });
   await form.getByRole("button", { name: "Reassess saved comparison", exact: true }).click();
-  await expect(page.getByText("Deliberation complete", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Answer ready", { exact: true })).toHaveCount(3);
   await expect(record.getByText(/Model or generation settings changed for Analyst/)).toBeVisible();
   await record.getByText("Inspect rating and reason changes", { exact: false }).click();
   await expect(record.getByText("Reassessed: Unknown", { exact: true }).first()).toBeVisible();
@@ -549,14 +560,14 @@ test("reassessment start failures preserve drafts, retry works, partial councils
 test("failed and stopped reassessments preserve context, expose incompleteness and allow retry from original", async ({ page }) => {
   await setup(page);
   await run(page);
-  const form = page.getByRole("region", { name: "Reassess this decision", exact: true }).first();
+  const form = page.getByRole("region", { name: /^Reassess this decision(?:, .+)?$/ }).first();
   await form.getByRole("button", { name: "Reassess with new evidence", exact: true }).click();
   await form.getByLabel("What did you learn or what changed?", { exact: true }).fill("New observations from a small pilot, not independently verified.");
   await configure({ mode: "moderator" });
   await form.getByRole("button", { name: "Reassess saved comparison", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("moderator could not complete");
   await expect(page.getByText(/Reassessment is incomplete/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Reassess this decision", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: /^Reassess this decision(?:, .+)?$/ })).toHaveCount(1);
   await configure({ mode: "normal", slow: true });
   await form.getByRole("button", { name: "Reassess saved comparison", exact: true }).click();
   await page.getByRole("button", { name: "Stop council", exact: true }).click();
@@ -566,5 +577,5 @@ test("failed and stopped reassessments preserve context, expose incompleteness a
   await expect(form.getByLabel("What did you learn or what changed?", { exact: true })).toHaveValue(/New observations/);
   await configure({ mode: "revised", slow: false });
   await form.getByRole("button", { name: "Reassess saved comparison", exact: true }).click();
-  await expect(page.getByText("Deliberation complete", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Answer ready", { exact: true })).toHaveCount(2);
 });

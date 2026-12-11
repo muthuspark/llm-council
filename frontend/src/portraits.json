@@ -1,0 +1,47 @@
+{
+  "benjamin-franklin": {
+    "name": "Benjamin Franklin",
+    "image": "/portraits/benjamin-franklin.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Benjamin_Franklin_by_Joseph_Duplessis_1778.jpg",
+    "author": "Joseph-Siffred Duplessis",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "note": "Original downloaded thumbnail. Displayed with a circular crop."
+  },
+  "charlie-munger": {
+    "name": "Charlie Munger",
+    "image": "/portraits/charlie-munger.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Charlie_Munger.jpg",
+    "author": "Nick",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "note": "Original downloaded thumbnail. Displayed with a circular crop."
+  },
+  "elon-musk": {
+    "name": "Elon Musk",
+    "image": "/portraits/elon-musk.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Elon_Musk_Royal_Society.jpg",
+    "author": "Debbie Rowe / The Royal Society; uploaded by Duncan.Hull",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "note": "Original downloaded thumbnail. Displayed with a circular crop."
+  },
+  "mahatma-gandhi": {
+    "name": "Mahatma Gandhi",
+    "image": "/portraits/mahatma-gandhi.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Gandhi_portrait_1931.jpg",
+    "author": "Unknown photographer, via gandhiserve.org",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "note": "Original downloaded thumbnail. Displayed with a circular crop."
+  },
+  "marie-curie": {
+    "name": "Marie Curie",
+    "image": "/portraits/marie-curie.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Marie_Curie_1903.jpg",
+    "author": "Nobel Foundation",
+    "license": "Public domain",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "note": "Original downloaded thumbnail. Displayed with a circular crop."
+  }
+}

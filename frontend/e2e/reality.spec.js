@@ -93,8 +93,7 @@ test("real API journey: save, reload, revise from evidence, inspect experts, exp
   );
   await page.getByRole("button", { name: "Reconvene council" }).click();
   const review = page.getByRole("region", {
-    name: "Council reality review",
-    exact: true,
+    name: /^Council reality review, answer \d+$/,
   });
   await expect(
     review.getByRole("heading", { name: "Updated recommendation" }),
@@ -112,7 +111,7 @@ test("real API journey: save, reload, revise from evidence, inspect experts, exp
   await expect(
     review.getByRole("heading", { name: "Analyst assessment" }),
   ).toBeVisible();
-  await review.getByRole("tab", { name: "Peer review" }).click();
+  await review.getByRole("tab", { name: "How they compared" }).click();
   await expect(
     review.getByText(/comparative opinions, not verified accuracy/),
   ).toBeVisible();
@@ -136,8 +135,7 @@ test("real API journey: save, reload, revise from evidence, inspect experts, exp
   ).toBeVisible();
   await page.reload();
   const reloadedReview = page.getByRole("region", {
-    name: "Council reality review",
-    exact: true,
+    name: /^Council reality review, answer \d+$/,
   });
   await reloadedReview
     .getByText("Exact test record reviewed", { exact: true })

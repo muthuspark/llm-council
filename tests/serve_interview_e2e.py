@@ -26,7 +26,7 @@ async def query(model, messages, **kwargs):
     if 'o1_c1' in fields:
         return {'content': json.dumps({key: {'score': 3, 'reason': 'Six weeks of runway; test demand first.'} for key in fields})}
     if 'COUNCIL INTERVIEW RECORD' in prompt:
-        content = ('The interview changes viable scope. FINAL RANKING:\n1. Response A\n2. Response B' if 'FINAL RANKING:' in prompt and 'Chairman of an LLM' not in prompt else
+        content = ('The interview changes viable scope. FINAL RANKING:\n1. Response A\n2. Response B' if 'FINAL RANKING:' in prompt and 'INDEPENDENT PERSPECTIVES (anonymous' not in prompt else
                    '## Interview-informed recommendation\nWith six weeks of runway, run a concierge pilot. Demand remains unknown; validate it before building.')
         return {'content': content}
     return await original(model, messages, **kwargs)

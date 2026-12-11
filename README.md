@@ -17,10 +17,12 @@ In another terminal, download a local model if needed:
 ```bash
 ollama pull qwen3.6:35b-a3b
 cd llm-council
-FRONTEND_PORT=5174 ./start.sh
+./start.sh
 ```
 
 Open http://localhost:5174. No `.env` is required. If Ollama already runs as a service, do not start a second instance.
+
+The start script requires `lsof` and `setsid`. It stops existing listeners on frontend port 5174 and backend port 8001 before starting both services. Set `FRONTEND_PORT` to override the frontend port. Press Ctrl+C to stop both services.
 
 ## Expert personalities
 
